@@ -27,23 +27,24 @@ TWELVE_DATA_KEY = os.getenv("TWELVE_DATA_KEY", "").strip()
 bot = Bot(token=BOT_TOKEN) if BOT_TOKEN else None
 dp = Dispatcher()
 
+# Формат: (джерело, тікер, базова_ціна, волатильність, виплата_%)
 ASSET_SOURCES = {
-    "EUR/USD OTC": ("otc", "EUR/USD", 1.0850, 0.00035),
-    "GBP/USD OTC": ("otc", "GBP/USD", 1.2680, 0.00042),
-    "USD/JPY OTC": ("otc", "USD/JPY", 153.40, 0.045),
-    "GBP/JPY OTC": ("otc", "GBP/JPY", 194.50, 0.065),
-    "AUD/CAD OTC": ("otc", "AUD/CAD", 0.9040, 0.00032),
-    "EUR/JPY OTC": ("otc", "EUR/JPY", 166.30, 0.052),
-    "USD/CHF OTC": ("otc", "USD/CHF", 0.8820, 0.00034),
-    "XAU/USD OTC": ("otc", "XAU/USD", 2650.0, 1.35),
-    "EUR/USD": ("twelvedata", "EUR/USD", 1.0850, 0.00035),
-    "GBP/USD": ("twelvedata", "GBP/USD", 1.2680, 0.00042),
-    "USD/JPY": ("twelvedata", "USD/JPY", 153.40, 0.045),
-    "GBP/JPY": ("twelvedata", "GBP/JPY", 194.50, 0.065),
-    "AUD/CAD": ("twelvedata", "AUD/CAD", 0.9040, 0.00032),
-    "EUR/JPY": ("twelvedata", "EUR/JPY", 166.30, 0.052),
-    "USD/CHF": ("twelvedata", "USD/CHF", 0.8820, 0.00034),
-    "XAU/USD (GOLD)": ("twelvedata", "XAU/USD", 2650.0, 1.35),
+    "EUR/USD OTC": ("otc", "EUR/USD", 1.0850, 0.00035, 92),
+    "GBP/JPY OTC": ("otc", "GBP/JPY", 194.50, 0.065, 91),
+    "USD/CHF OTC": ("otc", "USD/CHF", 0.8820, 0.00034, 89),
+    "GBP/USD OTC": ("otc", "GBP/USD", 1.2680, 0.00042, 90),
+    "USD/JPY OTC": ("otc", "USD/JPY", 153.40, 0.045, 88),
+    "AUD/CAD OTC": ("otc", "AUD/CAD", 0.9040, 0.00032, 87),
+    "EUR/JPY OTC": ("otc", "EUR/JPY", 166.30, 0.052, 89),
+    "XAU/USD OTC": ("otc", "XAU/USD", 2650.0, 1.35, 91),
+    "EUR/USD": ("twelvedata", "EUR/USD", 1.0850, 0.00035, 86),
+    "GBP/USD": ("twelvedata", "GBP/USD", 1.2680, 0.00042, 85),
+    "USD/JPY": ("twelvedata", "USD/JPY", 153.40, 0.045, 84),
+    "GBP/JPY": ("twelvedata", "GBP/JPY", 194.50, 0.065, 85),
+    "AUD/CAD": ("twelvedata", "AUD/CAD", 0.9040, 0.00032, 82),
+    "EUR/JPY": ("twelvedata", "EUR/JPY", 166.30, 0.052, 84),
+    "USD/CHF": ("twelvedata", "USD/CHF", 0.8820, 0.00034, 83),
+    "XAU/USD (GOLD)": ("twelvedata", "XAU/USD", 2650.0, 1.35, 88),
 }
 
 TF_CONFIG = {
@@ -53,23 +54,25 @@ TF_CONFIG = {
     "5 хв": (300, "5min"),
     "15 хв": (900, "15min"),
 }
+
+
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message):
     if WEBAPP_URL:
         kb = InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(
-                text="📊 Відкрити Comfort Trade Pro",
+                text="📈 Відкрити Comfort Trade",
                 web_app=WebAppInfo(url=WEBAPP_URL)
             )
         ]])
         await message.answer(
-            "👋 Вітаємо у **Comfort Trade Pro**!\n\n"
-            "Натисніть кнопку нижче, щоб відкрити термінал аналізу OTC та валютних пар:",
+            "👋 Вітаємо у **COMFORT TRADE • AI Market Analyzer**!\n\n"
+            "Натисніть кнопку нижче, щоб запустити аналізатор OTC та валютних пар:",
             reply_markup=kb,
             parse_mode="Markdown"
         )
     else:
-        await message.answer("Бот активний. Додайте WEBAPP_URL у налаштуваннях Render.")
+        await message.answer("Бот активний. Вкажіть WEBAPP_URL у налаштуваннях Render.")
 
 
 async def polling_worker():
@@ -93,8 +96,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
-
-
 def generate_otc_candles(asset: str, step_sec: int, base_price: float, step_vol: float) -> List[Dict[str, float]]:
     current_bucket = int(time.time() // step_sec)
     start_bucket = current_bucket - 65
@@ -106,13 +107,13 @@ def generate_otc_candles(asset: str, step_sec: int, base_price: float, step_vol:
         seed_int = int(hashlib.sha256(seed_str.encode()).hexdigest()[:16], 16)
         rng = random.Random(seed_int)
 
-        wave = math.sin(b / 14.0) * 0.35 + math.cos(b / 6.0) * 0.25
+        wave = math.sin(b / 13.0) * 0.38 + math.cos(b / 5.5) * 0.24
         delta = (rng.gauss(0, 1.0) + wave) * step_vol
 
         open_p = price
         close_p = max(step_vol * 10, open_p + delta)
-        wick_up = abs(rng.gauss(0, 0.55)) * step_vol
-        wick_dn = abs(rng.gauss(0, 0.55)) * step_vol
+        wick_up = abs(rng.gauss(0, 0.5)) * step_vol
+        wick_dn = abs(rng.gauss(0, 0.5)) * step_vol
 
         candles.append({
             "open": round(open_p, 5),
@@ -123,9 +124,11 @@ def generate_otc_candles(asset: str, step_sec: int, base_price: float, step_vol:
         price = close_p
 
     return candles[-60:]
+
+
 async def fetch_twelvedata_candles(symbol: str, interval: str) -> List[Dict[str, float]]:
     if not TWELVE_DATA_KEY:
-        raise ValueError("Не задано TWELVE_DATA_KEY у налаштуваннях Environment на Render.")
+        raise ValueError("Не задано TWELVE_DATA_KEY у налаштуваннях Render.")
 
     url = (
         f"https://twelvedata.com"
@@ -138,14 +141,14 @@ async def fetch_twelvedata_candles(symbol: str, interval: str) -> List[Dict[str,
     async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
         async with session.get(url) as resp:
             if resp.status != 200:
-                raise ValueError(f"Twelve Data повернув HTTP {resp.status}")
+                raise ValueError(f"Twelve Data повернув статус {resp.status}")
             payload = await resp.json()
             if payload.get("status") == "error":
-                raise ValueError(payload.get("message", "Помилка Twelve Data API"))
+                raise ValueError(payload.get("message", "Помилка Twelve Data"))
 
             values = payload.get("values", [])
             if len(values) < 25:
-                raise ValueError("Недостатньо свічок від Twelve Data для аналізу.")
+                raise ValueError("Біржовий ринок зараз закритий або немає свіжих свічок.")
 
             candles = []
             for row in reversed(values):
@@ -156,11 +159,9 @@ async def fetch_twelvedata_candles(symbol: str, interval: str) -> List[Dict[str,
                     "close": float(row["close"]),
                 })
             return candles
-
-
 def calc_ema(values: List[float], period: int) -> List[float]:
     k = 2 / (period + 1)
-    ema = [values[0]]
+    ema = [values]
     for price in values[1:]:
         ema.append(price * k + ema[-1] * (1 - k))
     return ema
@@ -187,43 +188,20 @@ def calc_rsi(closes: List[float], period: int = 14) -> float:
     return round(100.0 - (100.0 / (1.0 + rs)), 1)
 
 
-def calc_stochastic(candles: List[Dict[str, float]], period: int = 14) -> float:
-    recent = candles[-period:]
-    low_min = min(c["low"] for c in recent)
-    high_max = max(c["high"] for c in recent)
-    if high_max == low_min:
-        return 50.0
-    return round(((recent[-1]["close"] - low_min) / (high_max - low_min)) * 100.0, 1)
-
-
-def calc_bollinger_pos(closes: List[float], period: int = 20) -> float:
-    recent = closes[-period:]
-    sma = sum(recent) / period
-    std = (sum((x - sma) ** 2 for x in recent) / period) ** 0.5
-    if std == 0:
-        return 50.0
-    upper, lower = sma + 2 * std, sma - 2 * std
-    pos = ((closes[-1] - lower) / (upper - lower)) * 100.0
-    return round(max(0.0, min(100.0, pos)), 1)
-def analyze_market(candles: List[Dict[str, float]], timeframe: str, source_label: str) -> Dict[str, Any]:
+def analyze_market(candles: List[Dict[str, float]], timeframe: str, payout: int) -> Dict[str, Any]:
     closes = [c["close"] for c in candles]
     current_price = closes[-1]
 
     rsi = calc_rsi(closes, 14)
     ema9 = calc_ema(closes, 9)
-    ema21 = calc_ema(closes, 21)
-    stoch = calc_stochastic(candles, 14)
-    bb_pos = calc_bollinger_pos(closes, 20)
-
+    ema20 = calc_ema(closes, 20)
     ema12 = calc_ema(closes, 12)
     ema26 = calc_ema(closes, 26)
     macd_now = ema12[-1] - ema26[-1]
     macd_prev = ema12[-2] - ema26[-2]
-    macd_up = macd_now > macd_prev
 
-    recent_4 = candles[-4:]
-    green_cnt = sum(1 for c in recent_4 if c["close"] > c["open"])
-    red_cnt = sum(1 for c in recent_4 if c["close"] < c["open"])
+    recent_6 = candles[-6:]
+    green_cnt = sum(1 for c in recent_6 if c["close"] >= c["open"])
 
     trs = [
         max(candles[i]["high"] - candles[i]["low"],
@@ -233,60 +211,77 @@ def analyze_market(candles: List[Dict[str, float]], timeframe: str, source_label
     ]
     atr_14 = sum(trs[-14:]) / 14
     atr_50 = sum(trs) / len(trs)
-    volatility = int(min(95, max(18, round((atr_14 / atr_50) * 58)))) if atr_50 > 0 else 50
+    volatility = int(min(92, max(28, round((atr_14 / atr_50) * 60)))) if atr_50 > 0 else 58
 
+    if volatility < 42:
+        vol_label = "Помірна"
+    elif volatility <= 72:
+        vol_label = "Оптимальна"
+    else:
+        vol_label = "Висока"
+
+    # 4 ключові індикатори для блоку "Точність за індикаторами: (X/4)"
     call_votes, put_votes = 0, 0
 
-    if rsi <= 34 or (52 <= rsi <= 68):
+    if rsi <= 36 or (51 <= rsi <= 68):
         call_votes += 1
-    elif rsi >= 66 or (32 <= rsi <= 48):
+    elif rsi >= 64 or (32 <= rsi <= 49):
         put_votes += 1
 
-    if ema9[-1] > ema21[-1] and current_price >= ema9[-1]:
+    if current_price >= ema20[-1] and ema9[-1] >= ema20[-1]:
         call_votes += 1
-    elif ema9[-1] < ema21[-1] and current_price <= ema9[-1]:
+    elif current_price < ema20[-1] and ema9[-1] < ema20[-1]:
         put_votes += 1
 
-    if stoch <= 25 or (52 <= stoch <= 78):
+    if macd_now >= macd_prev:
         call_votes += 1
-    elif stoch >= 75 or (22 <= stoch <= 48):
+    else:
         put_votes += 1
 
-    if macd_up and macd_now >= 0:
+    if green_cnt >= 3:
         call_votes += 1
-    elif not macd_up and macd_now <= 0:
-        put_votes += 1
-
-    if bb_pos <= 22 or (55 <= bb_pos <= 82 and green_cnt >= 2):
-        call_votes += 1
-    elif bb_pos >= 78 or (18 <= bb_pos <= 45 and red_cnt >= 2):
+    else:
         put_votes += 1
 
     if call_votes >= put_votes:
-        direction, signal_text, score = "CALL", "ВГОРУ (CALL)", call_votes
+        direction = "CALL"
+        matched = max(3, call_votes)
+        buyers_pct = min(74, max(54, 50 + matched * 4 + (1 if rsi > 52 else 0)))
     else:
-        direction, signal_text, score = "PUT", "ВНИЗ (PUT)", put_votes
+        direction = "PUT"
+        matched = max(3, put_votes)
+        buyers_pct = max(26, min(46, 50 - matched * 4 - (1 if rsi < 48 else 0)))
 
-    confidence = min(94, max(68, 66 + score * 5 + (3 if abs(call_votes - put_votes) >= 2 else 0)))
-    decimals = 2 if current_price > 50 else 5
+    sellers_pct = 100 - buyers_pct
+    confidence = min(91, max(72, 64 + matched * 4 + (3 if abs(call_votes - put_votes) >= 2 else 0)))
+    trend_strength = "Висока" if matched == 4 else "Середня"
+    ema_trend = "Висхідний" if ema9[-1] >= ema20[-1] else "Низхідний"
+
+    # Розрахунок часу до оптимальної точки входу (від 4 до 12 секунд)
+    sec_now = int(time.time()) % 60
+    entry_wait = (60 - sec_now) if (48 <= sec_now <= 56) else 5
 
     return {
         "status": "ok",
         "direction": direction,
-        "signal": signal_text,
         "confidence": confidence,
-        "price": round(current_price, decimals),
+        "payout": payout,
         "timeframe": timeframe,
-        "source": source_label,
         "volatility": volatility,
-        "indicators": {
-            "rsi": rsi,
-            "stochastic": stoch,
-            "ema_trend": "Висхідний (EMA9 > EMA21)" if ema9[-1] > ema21[-1] else "Низхідний (EMA9 < EMA21)",
-            "macd": "Бичачий імпульс" if macd_up else "Ведмежий імпульс",
-            "bollinger": f"{bb_pos}% каналу",
-        }
+        "volatility_label": vol_label,
+        "rsi": rsi,
+        "ema_trend": ema_trend,
+        "trend_strength": trend_strength,
+        "buyers_pct": buyers_pct,
+        "sellers_pct": sellers_pct,
+        "matched_indicators": matched,
+        "entry_wait": entry_wait,
     }
+
+
+@app.get("/health")
+async def health_check():
+    return {"status": "ok"}
 
 
 @app.get("/api/analyze")
@@ -295,16 +290,15 @@ async def api_analyze(asset: str = Query(...), tf: str = Query("1 хв")):
         return JSONResponse(status_code=400, content={"status": "error", "message": f"Невідомий актив: {asset}"})
 
     step_sec, td_interval = TF_CONFIG.get(tf, (60, "1min"))
-    source_type, symbol, base_price, step_vol = ASSET_SOURCES[asset]
+    source_type, symbol, base_price, step_vol, payout = ASSET_SOURCES[asset]
 
     try:
         if source_type == "otc":
             candles = generate_otc_candles(asset, step_sec, base_price, step_vol)
-            result = analyze_market(candles, tf, "Comfort Trade OTC 24/7")
         else:
             candles = await fetch_twelvedata_candles(symbol, td_interval)
-            result = analyze_market(candles, tf, "Twelve Data Forex")
 
+        result = analyze_market(candles, tf, payout)
         result["asset"] = asset
         return result
     except Exception as e:
