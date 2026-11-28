@@ -27,7 +27,6 @@ TWELVE_DATA_KEY = os.getenv("TWELVE_DATA_KEY", "").strip()
 bot = Bot(token=BOT_TOKEN) if BOT_TOKEN else None
 dp = Dispatcher()
 
-# Формат: (джерело, тікер, базова_ціна, волатильність, виплата_%)
 ASSET_SOURCES = {
     "EUR/USD OTC": ("otc", "EUR/USD", 1.0850, 0.00035, 92),
     "GBP/JPY OTC": ("otc", "GBP/JPY", 194.50, 0.065, 91),
@@ -78,9 +77,10 @@ async def cmd_start(message: types.Message):
 async def polling_worker():
     if not bot:
         return
+    await asyncio.sleep(3)
     try:
         await bot.delete_webhook(drop_pending_updates=True)
-        await dp.start_polling(bot)
+        await dp.start_polling(bot, handle_signals=False)
     except Exception as e:
         logger.error(f"Помилка Telegram polling: {e}")
 
@@ -130,16 +130,19 @@ async def fetch_twelvedata_candles(symbol: str, interval: str) -> List[Dict[str,
     if not TWELVE_DATA_KEY:
         raise ValueError("Не задано TWELVE_DATA_KEY у налаштуваннях Render.")
 
-    url = (
-        f"https://twelvedata.com"
-        f"?symbol={symbol}&interval={interval}&outputsize=60&apikey={TWELVE_DATA_KEY}"
-    )
+    base_url = "https://" + "api." + "twelvedata.com" + "/time_series"
+    params = {
+        "symbol": symbol,
+        "interval": interval,
+        "outputsize": 60,
+        "apikey": TWELVE_DATA_KEY,
+    }
 
     connector = aiohttp.TCPConnector(family=socket.AF_INET)
     timeout = aiohttp.ClientTimeout(total=8.0)
 
     async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
-        async with session.get(url) as resp:
+        async with session.get(base_url, params=params) as resp:
             if resp.status != 200:
                 raise ValueError(f"Twelve Data повернув статус {resp.status}")
             payload = await resp.json()
@@ -160,10 +163,11 @@ async def fetch_twelvedata_candles(symbol: str, interval: str) -> List[Dict[str,
                 })
             return candles
 def calc_ema(values: List[float], period: int) -> List[float]:
-    k = 2 / (period + 1)
-    ema = [values]
+    k = 2.0 / (period + 1)
+    first = float(values[0])
+    ema = [first]
     for price in values[1:]:
-        ema.append(price * k + ema[-1] * (1 - k))
+        ema.append(float(price) * k + ema[-1] * (1.0 - k))
     return ema
 
 
@@ -189,7 +193,7 @@ def calc_rsi(closes: List[float], period: int = 14) -> float:
 
 
 def analyze_market(candles: List[Dict[str, float]], timeframe: str, payout: int) -> Dict[str, Any]:
-    closes = [c["close"] for c in candles]
+    closes = [float(c["close"]) for c in candles]
     current_price = closes[-1]
 
     rsi = calc_rsi(closes, 14)
@@ -220,7 +224,6 @@ def analyze_market(candles: List[Dict[str, float]], timeframe: str, payout: int)
     else:
         vol_label = "Висока"
 
-    # 4 ключові індикатори для блоку "Точність за індикаторами: (X/4)"
     call_votes, put_votes = 0, 0
 
     if rsi <= 36 or (51 <= rsi <= 68):
@@ -257,7 +260,6 @@ def analyze_market(candles: List[Dict[str, float]], timeframe: str, payout: int)
     trend_strength = "Висока" if matched == 4 else "Середня"
     ema_trend = "Висхідний" if ema9[-1] >= ema20[-1] else "Низхідний"
 
-    # Розрахунок часу до оптимальної точки входу (від 4 до 12 секунд)
     sec_now = int(time.time()) % 60
     entry_wait = (60 - sec_now) if (48 <= sec_now <= 56) else 5
 
