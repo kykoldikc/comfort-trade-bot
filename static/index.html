@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Comfort Trade Assistant</title>
+  <title>Comfort Trade Pro</title>
   <script src="https://telegram.org"></script>
-  <link rel="stylesheet" href="/static/style.css?v=10" />
+  <link rel="stylesheet" href="/static/style.css?v=12" />
 </head>
 <body>
 
@@ -25,10 +25,10 @@
           </svg>
         </div>
         <div>
-          <h1 class="brand-title">COMFORT TRADE</h1>
+          <h1 class="brand-title">COMFORT TRADE PRO</h1>
           <div class="brand-status">
             <span class="pulse-dot"></span>
-            <span>AI Market Analyzer</span>
+            <span id="liveFeedLabel">Real-Time Market Feed</span>
           </div>
         </div>
       </div>
@@ -43,21 +43,21 @@
 
     <section class="section-block">
       <div class="section-head">
-        <span class="section-title">🔥 ТОП OTC COMFORT TRADE</span>
-        <span class="live-tag">Оновлено зараз</span>
+        <span class="section-title">🔥 АКТИВНІ ПАРИ 24/7 (КРИПТО)</span>
+        <span class="live-tag">100% Live потік</span>
       </div>
       <div id="topOtcList" class="top-otc-scroll"></div>
     </section>
     <section class="glass-card card-pad space-y">
       <div class="market-tabs">
-        <button id="tabOtc" class="market-tab active" type="button">⚡ OTC-ринок</button>
-        <button id="tabForex" class="market-tab" type="button">🌐 Біржові пари</button>
+        <button id="tabOtc" class="market-tab active" type="button">⚡ Крипто 24/7</button>
+        <button id="tabForex" class="market-tab" type="button">🌐 Форекс (Пн–Пт)</button>
       </div>
 
       <div class="field-group">
         <div class="field-label-row">
-          <span class="field-label">Актив Comfort Trade</span>
-          <span id="assetPayoutBadge" class="payout-badge">Виплата: 92%</span>
+          <span class="field-label">Актив (звіряй ціну з графіком)</span>
+          <span id="livePriceBadge" class="payout-badge">Ціна: ---</span>
         </div>
         <div class="select-wrap">
           <select id="assetSelect" class="custom-select"></select>
@@ -68,11 +68,10 @@
       </div>
 
       <div class="field-group">
-        <span class="field-label">Час експірації</span>
-        <div id="timeframeGroup" class="tf-grid" style="grid-template-columns: repeat(6, 1fr);">
-          <button data-tf="5 сек" class="tf-btn active" type="button">5 сек</button>
+        <span class="field-label">Час експірації (рекомендовано 2–5 хв)</span>
+        <div id="timeframeGroup" class="tf-grid">
           <button data-tf="1 хв" class="tf-btn" type="button">1 хв</button>
-          <button data-tf="2 хв" class="tf-btn" type="button">2 хв</button>
+          <button data-tf="2 хв" class="tf-btn active" type="button">2 хв</button>
           <button data-tf="3 хв" class="tf-btn" type="button">3 хв</button>
           <button data-tf="5 хв" class="tf-btn" type="button">5 хв</button>
           <button data-tf="15 хв" class="tf-btn" type="button">15 хв</button>
@@ -82,36 +81,36 @@
 
     <section class="glass-card card-pad space-y">
       <div class="field-label-row">
-        <span class="section-title">ВОЛАТИЛЬНІСТЬ РИНКУ</span>
-        <span id="volatilityStatus" class="vol-status optimal">Оптимальна (64%)</span>
+        <span class="section-title">ВОЛАТИЛЬНІСТЬ (ATR)</span>
+        <span id="volatilityStatus" class="vol-status optimal">Оптимальна</span>
       </div>
 
       <div class="progress-track">
-        <div id="volatilityBar" class="progress-fill" style="width: 64%"></div>
+        <div id="volatilityBar" class="progress-fill" style="width: 50%"></div>
       </div>
 
       <div class="metrics-grid">
         <div class="metric-box">
           <div class="metric-name">RSI (14)</div>
-          <div id="rsiValue" class="metric-val cyan">58.4</div>
+          <div id="rsiValue" class="metric-val cyan">--</div>
         </div>
         <div class="metric-box">
-          <div class="metric-name">EMA-20</div>
-          <div id="emaValue" class="metric-val green">Висхідний</div>
+          <div class="metric-name">EMA 9/21</div>
+          <div id="emaValue" class="metric-val green">--</div>
         </div>
         <div class="metric-box">
-          <div class="metric-name">Сила тренду</div>
-          <div id="trendPowerValue" class="metric-val amber">Висока</div>
+          <div class="metric-name">Стан ринку</div>
+          <div id="trendPowerValue" class="metric-val amber">--</div>
         </div>
       </div>
 
       <div class="pressure-box">
         <div class="pressure-labels">
-          <span class="green">Покупці: <b id="bullPower">62%</b></span>
-          <span class="red">Продавці: <b id="bearPower">38%</b></span>
+          <span class="green">Сигнали ВГОРУ: <b id="bullPower">50%</b></span>
+          <span class="red">Сигнали ВНИЗ: <b id="bearPower">50%</b></span>
         </div>
         <div class="pressure-track">
-          <div id="bullBar" class="pressure-bull" style="width: 62%"></div>
+          <div id="bullBar" class="pressure-bull" style="width: 50%"></div>
         </div>
       </div>
     </section>
@@ -119,17 +118,23 @@
       <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
       </svg>
-      <span id="analyzeBtnText">Аналізувати ринок Comfort Trade</span>
+      <span id="analyzeBtnText">Аналізувати реальний ринок</span>
     </button>
+
+    <!-- Попередження, якщо біржа закрита (вихідні) -->
+    <section id="marketClosedBox" class="glass-card card-pad hidden" style="border-color: rgba(251, 191, 36, 0.5);">
+      <div style="font-size: 13px; font-weight: 800; color: #fbbf24;">⚠️ Потік даних недоступний</div>
+      <div id="marketClosedText" style="font-size: 12px; color: #cbd5e1; margin-top: 4px; line-height: 1.4;"></div>
+    </section>
 
     <section id="signalCard" class="glass-card signal-card hidden">
       <div class="signal-top">
         <div class="signal-info">
           <div class="signal-badges">
-            <span id="sigAsset" class="sig-asset">EUR/USD OTC</span>
-            <span id="sigTime" class="sig-time">5 сек</span>
+            <span id="sigAsset" class="sig-asset">BTC/USD</span>
+            <span id="sigTime" class="sig-time">2 хв</span>
           </div>
-          <div class="sig-hint">Рекомендований напрямок:</div>
+          <div class="sig-hint">Вердикт 5 індикаторів:</div>
           <div id="sigDirection" class="sig-dir green">КУПИТИ / ВГОРУ 🟢</div>
         </div>
 
@@ -137,35 +142,32 @@
           <svg width="76" height="76" viewBox="0 0 36 36" class="ring-svg">
             <path class="ring-bg" stroke-width="3.2" fill="none"
               d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-            <path id="probCircle" class="ring-val green" stroke-dasharray="86, 100" stroke-width="3.2" stroke-linecap="round" fill="none"
+            <path id="probCircle" class="ring-val green" stroke-dasharray="74, 100" stroke-width="3.2" stroke-linecap="round" fill="none"
               d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
           </svg>
           <div class="ring-center">
-            <span id="probText" class="ring-num">86%</span>
+            <span id="probText" class="ring-num">74%</span>
             <span class="ring-sub">ШАНС</span>
           </div>
         </div>
       </div>
 
-      <!-- Блок оптимального часу входу в угоду -->
-      <div style="margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25);">
+      <div id="entryTimerBox" style="margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25);">
         <div style="display: flex; justify-content: space-between; align-items: center;">
-          <span style="font-size: 11px; color: #94a3b8; font-weight: 600;">⏱ Оптимальний вхід:</span>
-          <span id="entryTimerBadge" style="font-size: 13px; font-weight: 800; color: #38bdf8;">Через 15 сек</span>
+          <span style="font-size: 11px; color: #94a3b8; font-weight: 600;">⏱ Рекомендація входу:</span>
+          <span id="entryTimerBadge" style="font-size: 13px; font-weight: 800; color: #38bdf8;">Зараз</span>
         </div>
-        <div id="entryReasonText" style="font-size: 11px; color: #cbd5e1; margin-top: 4px;">
-          Очікуємо відкриття нової свічки
-        </div>
+        <div id="entryReasonText" style="font-size: 11px; color: #cbd5e1; margin-top: 4px;"></div>
       </div>
 
       <div class="signal-footer">
-        <span>Точність за індикаторами:</span>
-        <span id="sigQuality" class="green">Максимальна (4/4)</span>
+        <span>Збіг індикаторів:</span>
+        <span id="sigQuality" class="green">5/5 підтверджень</span>
       </div>
     </section>
 
   </main>
 
-  <script src="/static/app.js?v=10"></script>
+  <script src="/static/app.js?v=12"></script>
 </body>
 </html>
