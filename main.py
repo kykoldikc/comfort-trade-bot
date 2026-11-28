@@ -30,40 +30,48 @@ dp = Dispatcher()
 
 active_users = set()
 
-# Основні тікери + резервні пари 24/7 для вихідних днів
+# Основні тікери Yahoo + резервні 24/7 пари Kraken (не блокують сервери Render)
 SYMBOL_MAP = {
-    "EUR/USD OTC": ("yahoo", "EURUSD=X", "EURUSDT"),
-    "GBP/JPY OTC": ("yahoo", "GBPJPY=X", "ETHUSDT"),
-    "USD/CHF OTC": ("yahoo", "USDCHF=X", "BNBUSDT"),
-    "GOLD OTC": ("yahoo", "GC=F", "PAXGUSDT"),
-    "AUD/CAD OTC": ("yahoo", "AUDCAD=X", "SOLUSDT"),
-    "BTC/USD OTC": ("binance", "BTCUSDT", "BTCUSDT"),
-    "EUR/JPY OTC": ("yahoo", "EURJPY=X", "XRPUSDT"),
-    "USD/CAD OTC": ("yahoo", "USDCAD=X", "ADAUSDT"),
-    "EUR/USD": ("yahoo", "EURUSD=X", "EURUSDT"),
-    "GBP/USD": ("yahoo", "GBPUSD=X", "ETHUSDT"),
-    "USD/JPY": ("yahoo", "USDJPY=X", "SOLUSDT"),
-    "AUD/USD": ("yahoo", "AUDUSD=X", "BNBUSDT"),
-    "EUR/GBP": ("yahoo", "EURGBP=X", "XRPUSDT"),
+    "EUR/USD OTC": ("yahoo", "EURUSD=X", "EURUSD"),
+    "GBP/JPY OTC": ("yahoo", "GBPJPY=X", "ETHUSD"),
+    "USD/CHF OTC": ("yahoo", "USDCHF=X", "SOLUSD"),
+    "GOLD OTC": ("yahoo", "GC=F", "PAXGUSD"),
+    "AUD/CAD OTC": ("yahoo", "AUDCAD=X", "ADAUSD"),
+    "BTC/USD OTC": ("kraken", "XBTUSD", "XBTUSD"),
+    "EUR/JPY OTC": ("yahoo", "EURJPY=X", "XRPUSD"),
+    "USD/CAD OTC": ("yahoo", "USDCAD=X", "DOTUSD"),
+    "EUR/USD": ("yahoo", "EURUSD=X", "EURUSD"),
+    "GBP/USD": ("yahoo", "GBPUSD=X", "GBPUSD"),
+    "USD/JPY": ("yahoo", "USDJPY=X", "SOLUSD"),
+    "AUD/USD": ("yahoo", "AUDUSD=X", "ADAUSD"),
+    "EUR/GBP": ("yahoo", "EURGBP=X", "XRPUSD"),
 }
 
 TF_MAP = {
-    "5 сек": ("1m", "1m"),
-    "1 хв": ("1m", "1m"),
-    "2 хв": ("2m", "3m"),
-    "3 хв": ("5m", "3m"),
-    "5 хв": ("5m", "5m"),
-    "15 хв": ("15m", "15m"),
+    "5 сек": ("1m", 1),
+    "1 хв": ("1m", 1),
+    "2 хв": ("2m", 1),
+    "3 хв": ("5m", 5),
+    "5 хв": ("5m", 5),
+    "15 хв": ("15m", 15),
 }
-async def fetch_binance_candles(ticker: str, interval: str) -> List[Dict[str, float]]:
-    url = f"https://binance.com{ticker}&interval={interval}&limit=60"
-    async with httpx.AsyncClient(timeout=6.0) as client:
+async def fetch_kraken_candles(pair: str, interval_min: int) -> List[Dict[str, float]]:
+    url = f"https://kraken.com{pair}&interval={interval_min}"
+    async with httpx.AsyncClient(timeout=7.0) as client:
         resp = await client.get(url)
         resp.raise_for_status()
-        data = resp.json()
+        payload = resp.json()
+        if payload.get("error"):
+            raise ValueError(f"Kraken error: {payload['error']}")
+        result = payload.get("result", {})
+        ohlc_list = []
+        for k, v in result.items():
+            if k != "last" and isinstance(v, list):
+                ohlc_list = v
+                break
         candles = []
-        for k in data:
-            _, o, h, l, c, *_ = k
+        for row in ohlc_list[-60:]:
+            _, o, h, l, c, *_ = row
             candles.append({
                 "open": float(o),
                 "high": float(h),
@@ -74,18 +82,18 @@ async def fetch_binance_candles(ticker: str, interval: str) -> List[Dict[str, fl
 
 
 async def fetch_candles(asset_name: str, timeframe: str) -> List[Dict[str, float]]:
-    source, ticker, fallback_binance = SYMBOL_MAP.get(
-        asset_name, ("yahoo", "EURUSD=X", "EURUSDT")
+    source, yahoo_ticker, kraken_pair = SYMBOL_MAP.get(
+        asset_name, ("yahoo", "EURUSD=X", "EURUSD")
     )
-    yahoo_tf, binance_tf = TF_MAP.get(timeframe, ("1m", "1m"))
+    yahoo_tf, kraken_tf = TF_MAP.get(timeframe, ("1m", 1))
 
-    if source == "binance":
-        return await fetch_binance_candles(ticker, binance_tf)
+    if source == "kraken":
+        return await fetch_kraken_candles(kraken_pair, kraken_tf)
 
     try:
-        url = f"https://yahoo.com{ticker}?interval={yahoo_tf}&range=5d"
+        url = f"https://yahoo.com{yahoo_ticker}?interval={yahoo_tf}&range=5d"
         headers = {"User-Agent": "Mozilla/5.0"}
-        async with httpx.AsyncClient(timeout=6.0) as client:
+        async with httpx.AsyncClient(timeout=5.0) as client:
             resp = await client.get(url, headers=headers)
             resp.raise_for_status()
             payload = resp.json()
@@ -109,9 +117,9 @@ async def fetch_candles(asset_name: str, timeframe: str) -> List[Dict[str, float
             if len(candles) >= 20:
                 return candles[-60:]
     except Exception as e:
-        logger.warning(f"Yahoo недоступний для {ticker}, перемикаємо на 24/7 потік: {e}")
+        logger.warning(f"Yahoo недоступний для {yahoo_ticker}, беремо Kraken 24/7: {e}")
 
-    return await fetch_binance_candles(fallback_binance, binance_tf)
+    return await fetch_kraken_candles(kraken_pair, kraken_tf)
 def calc_ema(values: List[float], period: int) -> List[float]:
     if not values:
         return []
@@ -156,6 +164,8 @@ def calc_stochastic(candles: List[Dict[str, float]], period: int = 14) -> float:
         return 50.0
     current_close = recent[-1]["close"]
     return round(((current_close - lowest_low) / (highest_high - lowest_low)) * 100.0, 1)
+
+
 def analyze_market_data(candles: List[Dict[str, float]], is_otc: bool, timeframe: str) -> Dict[str, Any]:
     closes = [c["close"] for c in candles]
     current_price = closes[-1]
@@ -250,7 +260,6 @@ def analyze_market_data(candles: List[Dict[str, float]], is_otc: bool, timeframe
             confirmations += 1
         raw_prob = bear_score
 
-    # Розрахунок оптимального часу входу (у секундах) на основі циклу свічки та імпульсу
     sec_in_minute = int(time.time()) % 60
     sec_to_next_candle = 60 - sec_in_minute
     ema_gap_pct = abs(current_price - ema9[-1]) / max(atr_14, 1e-8)
@@ -410,5 +419,5 @@ async def api_analyze(
         logger.error(f"Помилка отримання котирувань для {asset}: {e}")
         return JSONResponse(
             status_code=502,
-            content={"ok": False, "error": "Потік котирувань тимчасово перевантажений. Натисни ще раз."},
+            content={"ok": False, "error": f"Помилка потоку даних: {str(e)}"},
         )
