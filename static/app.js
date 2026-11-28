@@ -14,7 +14,7 @@ const ASSETS_DATA = {
     { name: 'USD/CHF OTC', payout: 89, tag: '💎 Топ профіт', hot: true },
     { name: 'GOLD OTC', payout: 90, tag: '🔥 Популярний', hot: true },
     { name: 'AUD/CAD OTC', payout: 88, tag: '⚡ Стабільний', hot: true },
-    { name: 'BTC/USD OTC', payout: 87, tag: '🚀 Волатильний', hot: false },
+    { name: 'BTC/USD OTC', payout: 87, tag: '🚀 Крипто', hot: false },
     { name: 'EUR/JPY OTC', payout: 86, tag: 'Стандарт', hot: false },
     { name: 'USD/CAD OTC', payout: 85, tag: 'Стандарт', hot: false },
   ],
@@ -28,7 +28,7 @@ const ASSETS_DATA = {
 };
 
 let currentMarket = 'otc';
-let selectedAsset = ASSETS_DATA.otc;
+let selectedAsset = ASSETS_DATA.otc[0];
 let selectedTimeframe = '1 хв';
 let botLink = 'https://t.me';
 
@@ -54,17 +54,18 @@ function triggerHaptic(type = 'light') {
   if (!tg?.HapticFeedback) return;
   if (type === 'success') {
     tg.HapticFeedback.notificationOccurred('success');
+  } else if (type === 'error') {
+    tg.HapticFeedback.notificationOccurred('error');
   } else {
     tg.HapticFeedback.impactOccurred(type);
   }
 }
-
 function renderTopOtc() {
   const hotAssets = ASSETS_DATA.otc.filter(item => item.hot);
   topOtcList.innerHTML = '';
 
   hotAssets.forEach(item => {
-    const isSelected = selectedAsset.name === item.name;
+    const isSelected = selectedAsset && selectedAsset.name === item.name;
     const card = document.createElement('button');
     card.type = 'button';
     card.className = `otc-card ${isSelected ? 'selected' : ''}`;
@@ -87,7 +88,7 @@ function renderTopOtc() {
       assetSelect.value = item.name;
       updateAssetUI();
       renderTopOtc();
-      simulateLiveMarketMetrics();
+      fetchRealAnalysis(false);
     });
 
     topOtcList.appendChild(card);
@@ -103,11 +104,12 @@ function populateAssetSelect() {
     opt.textContent = `${item.name} (${item.payout}%)`;
     assetSelect.appendChild(opt);
   });
-  selectedAsset = list;
+  selectedAsset = list[0];
   updateAssetUI();
 }
 
 function updateAssetUI() {
+  if (!selectedAsset) return;
   assetPayoutBadge.textContent = `Виплата: ${selectedAsset.payout}%`;
 }
 
@@ -122,11 +124,11 @@ function switchMarket(type) {
   }
   populateAssetSelect();
   renderTopOtc();
-  simulateLiveMarketMetrics();
+  fetchRealAnalysis(false);
 }
 
-function simulateLiveMarketMetrics() {
-  const volatility = Math.floor(Math.random() * (88 - 35 + 1)) + 35;
+function applyMetricsToUI(data) {
+  const volatility = data.volatility;
   const volBar = document.getElementById('volatilityBar');
   const volStatus = document.getElementById('volatilityStatus');
 
@@ -143,26 +145,95 @@ function simulateLiveMarketMetrics() {
     volStatus.className = 'vol-status high';
   }
 
-  const rsi = (Math.random() * (76 - 24) + 24).toFixed(1);
-  document.getElementById('rsiValue').textContent = rsi;
+  document.getElementById('rsiValue').textContent = data.rsi.toFixed(1);
 
-  const isBull = parseFloat(rsi) >= 50;
+  const isBullTrend = data.ema_trend === 'Висхідний';
   const emaEl = document.getElementById('emaValue');
-  emaEl.textContent = isBull ? 'Висхідний' : 'Низхідний';
-  emaEl.className = `metric-val ${isBull ? 'green' : 'red'}`;
+  emaEl.textContent = data.ema_trend;
+  emaEl.className = `metric-val ${isBullTrend ? 'green' : 'red'}`;
 
-  const powers = ['Середня', 'Висока', 'Максимальна'];
-  document.getElementById('trendPowerValue').textContent =
-    powers[Math.floor(Math.random() * powers.length)];
+  document.getElementById('trendPowerValue').textContent = data.trend_power;
 
-  const bullPercent = isBull
-    ? Math.floor(Math.random() * (78 - 56 + 1)) + 56
-    : Math.floor(Math.random() * (44 - 25 + 1)) + 25;
-  const bearPercent = 100 - bullPercent;
+  document.getElementById('bullPower').textContent = `${data.bull_pressure}%`;
+  document.getElementById('bearPower').textContent = `${data.bear_pressure}%`;
+  document.getElementById('bullBar').style.width = `${data.bull_pressure}%`;
+}
+async function fetchRealAnalysis(showSignal = false) {
+  if (showSignal) {
+    triggerHaptic('medium');
+    analyzeBtn.disabled = true;
+    analyzeBtnText.textContent = 'Розрахунок індикаторів...';
+    signalCard.classList.add('hidden');
+  }
 
-  document.getElementById('bullPower').textContent = `${bullPercent}%`;
-  document.getElementById('bearPower').textContent = `${bearPercent}%`;
-  document.getElementById('bullBar').style.width = `${bullPercent}%`;
+  try {
+    const params = new URLSearchParams({
+      asset: selectedAsset.name,
+      tf: selectedTimeframe,
+    });
+    const res = await fetch(`/api/analyze?${params.toString()}`);
+    const payload = await res.json();
+
+    if (!payload.ok || !payload.data) {
+      throw new Error(payload.error || 'Помилка аналізу');
+    }
+
+    const data = payload.data;
+    applyMetricsToUI(data);
+
+    if (showSignal) {
+      const isCall = data.direction === 'CALL';
+      const probability = data.probability;
+
+      document.getElementById('sigAsset').textContent = selectedAsset.name;
+      document.getElementById('sigTime').textContent = selectedTimeframe;
+
+      const dirEl = document.getElementById('sigDirection');
+      const probCircle = document.getElementById('probCircle');
+      const probText = document.getElementById('probText');
+      const sigQuality = document.getElementById('sigQuality');
+
+      if (isCall) {
+        dirEl.textContent = 'КУПИТИ / ВГОРУ 🟢';
+        dirEl.className = 'sig-dir green';
+        signalCard.style.borderColor = 'rgba(0, 230, 118, 0.5)';
+        probCircle.setAttribute('class', 'ring-val green');
+        sigQuality.className = 'green';
+      } else {
+        dirEl.textContent = 'ПРОДАТИ / ВНИЗ 🔴';
+        dirEl.className = 'sig-dir red';
+        signalCard.style.borderColor = 'rgba(255, 61, 87, 0.5)';
+        probCircle.setAttribute('class', 'ring-val red');
+        sigQuality.className = 'red';
+      }
+
+      probText.textContent = `${probability}%`;
+      probCircle.setAttribute('stroke-dasharray', `${probability}, 100`);
+
+      if (data.confirmations >= 4) {
+        sigQuality.textContent = 'Максимальна (Збіг 4/4)';
+      } else if (data.confirmations === 3) {
+        sigQuality.textContent = 'Висока (Збіг 3/4)';
+      } else {
+        sigQuality.textContent = `Помірна (Збіг ${data.confirmations}/4)`;
+      }
+
+      signalCard.classList.remove('hidden');
+      triggerHaptic('success');
+    }
+  } catch (err) {
+    if (showSignal) {
+      triggerHaptic('error');
+      if (tg?.showAlert) {
+        tg.showAlert(err.message || 'Не вдалося отримати котирування. Спробуй ще раз.');
+      }
+    }
+  } finally {
+    if (showSignal) {
+      analyzeBtn.disabled = false;
+      analyzeBtnText.textContent = 'Аналізувати ринок Comfort Trade';
+    }
+  }
 }
 
 tabOtc.addEventListener('click', () => {
@@ -178,10 +249,10 @@ tabForex.addEventListener('click', () => {
 assetSelect.addEventListener('change', (e) => {
   triggerHaptic('light');
   const list = ASSETS_DATA[currentMarket];
-  selectedAsset = list.find(i => i.name === e.target.value) || list;
+  selectedAsset = list.find(i => i.name === e.target.value) || list[0];
   updateAssetUI();
   renderTopOtc();
-  simulateLiveMarketMetrics();
+  fetchRealAnalysis(false);
 });
 
 tfButtons.forEach(btn => {
@@ -190,58 +261,12 @@ tfButtons.forEach(btn => {
     tfButtons.forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     selectedTimeframe = btn.dataset.tf;
+    fetchRealAnalysis(false);
   });
 });
 
 analyzeBtn.addEventListener('click', () => {
-  triggerHaptic('medium');
-  analyzeBtn.disabled = true;
-  analyzeBtnText.textContent = 'Сканування Comfort Trade...';
-  signalCard.classList.add('hidden');
-
-  setTimeout(() => {
-    simulateLiveMarketMetrics();
-
-    const bullPercent = parseInt(document.getElementById('bullPower').textContent, 10);
-    const isCall = bullPercent >= 50;
-
-    const baseConfidence = isCall ? bullPercent : 100 - bullPercent;
-    const probability = Math.min(94, Math.max(76, baseConfidence + Math.floor(Math.random() * 16)));
-
-    document.getElementById('sigAsset').textContent = selectedAsset.name;
-    document.getElementById('sigTime').textContent = selectedTimeframe;
-
-    const dirEl = document.getElementById('sigDirection');
-    const probCircle = document.getElementById('probCircle');
-    const probText = document.getElementById('probText');
-    const sigQuality = document.getElementById('sigQuality');
-
-    if (isCall) {
-      dirEl.textContent = 'КУПИТИ / ВГОРУ 🟢';
-      dirEl.className = 'sig-dir green';
-      signalCard.style.borderColor = 'rgba(0, 230, 118, 0.5)';
-      probCircle.setAttribute('class', 'ring-val green');
-      sigQuality.className = 'green';
-    } else {
-      dirEl.textContent = 'ПРОДАТИ / ВНИЗ 🔴';
-      dirEl.className = 'sig-dir red';
-      signalCard.style.borderColor = 'rgba(255, 61, 87, 0.5)';
-      probCircle.setAttribute('class', 'ring-val red');
-      sigQuality.className = 'red';
-    }
-
-    probText.textContent = `${probability}%`;
-    probCircle.setAttribute('stroke-dasharray', `${probability}, 100`);
-
-    sigQuality.textContent = probability >= 85
-      ? 'Максимальна (4/4)'
-      : 'Висока (3/4)';
-
-    signalCard.classList.remove('hidden');
-    analyzeBtn.disabled = false;
-    analyzeBtnText.textContent = 'Аналізувати ринок Comfort Trade';
-    triggerHaptic('success');
-  }, 1500);
+  fetchRealAnalysis(true);
 });
 
 shareBtn.addEventListener('click', () => {
@@ -260,4 +285,4 @@ shareBtn.addEventListener('click', () => {
 
 populateAssetSelect();
 renderTopOtc();
-simulateLiveMarketMetrics();
+fetchRealAnalysis(false);
