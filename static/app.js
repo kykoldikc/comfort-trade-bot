@@ -66,22 +66,15 @@ function renderTopOtc() {
   hotAssets.forEach(item => {
     const isSelected = selectedAsset.name === item.name;
     const card = document.createElement('button');
-    card.className = `flex-shrink-0 w-36 p-3 rounded-2xl text-left transition active:scale-95 border ${
-      isSelected
-        ? 'bg-emerald-500/15 border-emerald-400 shadow-lg shadow-emerald-500/10'
-        : 'glass-card border-white/10 hover:border-white/20'
-    }`;
+    card.type = 'button';
+    card.className = `otc-card ${isSelected ? 'selected' : ''}`;
 
     card.innerHTML = `
-      <div class="flex items-center justify-between mb-1.5">
-        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-300 border border-amber-400/20">
-          ${item.tag}
-        </span>
-      </div>
-      <div class="text-xs font-extrabold text-white truncate">${item.name}</div>
-      <div class="mt-1 flex items-baseline justify-between">
-        <span class="text-[10px] text-slate-400">Профіт:</span>
-        <span class="text-sm font-black text-emerald-400">${item.payout}%</span>
+      <span class="otc-tag">${item.tag}</span>
+      <div class="otc-name">${item.name}</div>
+      <div class="otc-payout-row">
+        <span>Профіт:</span>
+        <span class="otc-payout-val">${item.payout}%</span>
       </div>
     `;
 
@@ -122,14 +115,10 @@ function switchMarket(type) {
   currentMarket = type;
   if (type === 'otc') {
     tabOtc.classList.add('active');
-    tabOtc.classList.remove('text-slate-400');
     tabForex.classList.remove('active');
-    tabForex.classList.add('text-slate-400');
   } else {
     tabForex.classList.add('active');
-    tabForex.classList.remove('text-slate-400');
     tabOtc.classList.remove('active');
-    tabOtc.classList.add('text-slate-400');
   }
   populateAssetSelect();
   renderTopOtc();
@@ -145,13 +134,13 @@ function simulateLiveMarketMetrics() {
 
   if (volatility < 45) {
     volStatus.textContent = `Спокійний ринок (${volatility}%)`;
-    volStatus.className = 'text-xs font-bold text-cyan-400';
+    volStatus.className = 'vol-status calm';
   } else if (volatility <= 74) {
     volStatus.textContent = `Оптимальна (${volatility}%)`;
-    volStatus.className = 'text-xs font-bold text-emerald-400';
+    volStatus.className = 'vol-status optimal';
   } else {
     volStatus.textContent = `Висока турбулентність (${volatility}%)`;
-    volStatus.className = 'text-xs font-bold text-rose-400';
+    volStatus.className = 'vol-status high';
   }
 
   const rsi = (Math.random() * (76 - 24) + 24).toFixed(1);
@@ -160,7 +149,7 @@ function simulateLiveMarketMetrics() {
   const isBull = parseFloat(rsi) >= 50;
   const emaEl = document.getElementById('emaValue');
   emaEl.textContent = isBull ? 'Висхідний' : 'Низхідний';
-  emaEl.className = `text-sm font-extrabold mt-0.5 ${isBull ? 'text-emerald-400' : 'text-rose-400'}`;
+  emaEl.className = `metric-val ${isBull ? 'green' : 'red'}`;
 
   const powers = ['Середня', 'Висока', 'Максимальна'];
   document.getElementById('trendPowerValue').textContent =
@@ -229,22 +218,24 @@ analyzeBtn.addEventListener('click', () => {
 
     if (isCall) {
       dirEl.textContent = 'КУПИТИ / ВГОРУ 🟢';
-      dirEl.className = 'text-xl font-black tracking-wide pt-1 text-[#00E676]';
-      signalCard.style.borderColor = 'rgba(0, 230, 118, 0.45)';
-      probCircle.setAttribute('class', 'text-[#00E676] transition-all duration-1000 ease-out');
+      dirEl.className = 'sig-dir green';
+      signalCard.style.borderColor = 'rgba(0, 230, 118, 0.5)';
+      probCircle.setAttribute('class', 'ring-val green');
+      sigQuality.className = 'green';
     } else {
       dirEl.textContent = 'ПРОДАТИ / ВНИЗ 🔴';
-      dirEl.className = 'text-xl font-black tracking-wide pt-1 text-[#FF3D57]';
-      signalCard.style.borderColor = 'rgba(255, 61, 87, 0.45)';
-      probCircle.setAttribute('class', 'text-[#FF3D57] transition-all duration-1000 ease-out');
+      dirEl.className = 'sig-dir red';
+      signalCard.style.borderColor = 'rgba(255, 61, 87, 0.5)';
+      probCircle.setAttribute('class', 'ring-val red');
+      sigQuality.className = 'red';
     }
 
     probText.textContent = `${probability}%`;
     probCircle.setAttribute('stroke-dasharray', `${probability}, 100`);
 
     sigQuality.textContent = probability >= 85
-      ? 'Максимальна (Збіг 4/4)'
-      : 'Висока (Збіг 3/4)';
+      ? 'Максимальна (4/4)'
+      : 'Висока (3/4)';
 
     signalCard.classList.remove('hidden');
     analyzeBtn.disabled = false;
@@ -258,7 +249,7 @@ shareBtn.addEventListener('click', () => {
   const shareText = encodeURIComponent(
     '📊 Крутий аналізатор ринку та OTC-сигналів для Comfort Trade! Перевіряй волатильність та % вірогідності:'
   );
-  const shareUrl = `https://t.meshare/url?url=${encodeURIComponent(botLink)}&text=${shareText}`;
+  const shareUrl = `https://t.me{encodeURIComponent(botLink)}&text=${shareText}`;
 
   if (tg && tg.openTelegramLink) {
     tg.openTelegramLink(shareUrl);
