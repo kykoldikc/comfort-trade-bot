@@ -1,12 +1,13 @@
 import os
 import time
+import socket
 import asyncio
 import logging
 from contextlib import asynccontextmanager
 from urllib.parse import quote
 from typing import List, Dict, Any
 
-import httpx
+import aiohttp
 from fastapi import FastAPI, Query
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
@@ -30,21 +31,20 @@ dp = Dispatcher()
 
 active_users = set()
 
-# Основні тікери Yahoo + резервні 24/7 пари Kraken (не блокують сервери Render)
 SYMBOL_MAP = {
-    "EUR/USD OTC": ("yahoo", "EURUSD=X", "EURUSD"),
-    "GBP/JPY OTC": ("yahoo", "GBPJPY=X", "ETHUSD"),
+    "EUR/USD OTC": ("yahoo", "EURUSD=X", "ZEURZUSD"),
+    "GBP/JPY OTC": ("yahoo", "GBPJPY=X", "XETHZUSD"),
     "USD/CHF OTC": ("yahoo", "USDCHF=X", "SOLUSD"),
     "GOLD OTC": ("yahoo", "GC=F", "PAXGUSD"),
     "AUD/CAD OTC": ("yahoo", "AUDCAD=X", "ADAUSD"),
-    "BTC/USD OTC": ("kraken", "XBTUSD", "XBTUSD"),
-    "EUR/JPY OTC": ("yahoo", "EURJPY=X", "XRPUSD"),
+    "BTC/USD OTC": ("kraken", "XXBTZUSD", "XXBTZUSD"),
+    "EUR/JPY OTC": ("yahoo", "EURJPY=X", "XXRPZUSD"),
     "USD/CAD OTC": ("yahoo", "USDCAD=X", "DOTUSD"),
-    "EUR/USD": ("yahoo", "EURUSD=X", "EURUSD"),
-    "GBP/USD": ("yahoo", "GBPUSD=X", "GBPUSD"),
+    "EUR/USD": ("yahoo", "EURUSD=X", "ZEURZUSD"),
+    "GBP/USD": ("yahoo", "GBPUSD=X", "ZGBPZUSD"),
     "USD/JPY": ("yahoo", "USDJPY=X", "SOLUSD"),
     "AUD/USD": ("yahoo", "AUDUSD=X", "ADAUSD"),
-    "EUR/GBP": ("yahoo", "EURGBP=X", "XRPUSD"),
+    "EUR/GBP": ("yahoo", "EURGBP=X", "XXRPZUSD"),
 }
 
 TF_MAP = {
@@ -57,33 +57,35 @@ TF_MAP = {
 }
 async def fetch_kraken_candles(pair: str, interval_min: int) -> List[Dict[str, float]]:
     url = f"https://kraken.com{pair}&interval={interval_min}"
-    async with httpx.AsyncClient(timeout=7.0) as client:
-        resp = await client.get(url)
-        resp.raise_for_status()
-        payload = resp.json()
-        if payload.get("error"):
-            raise ValueError(f"Kraken error: {payload['error']}")
-        result = payload.get("result", {})
-        ohlc_list = []
-        for k, v in result.items():
-            if k != "last" and isinstance(v, list):
-                ohlc_list = v
-                break
-        candles = []
-        for row in ohlc_list[-60:]:
-            _, o, h, l, c, *_ = row
-            candles.append({
-                "open": float(o),
-                "high": float(h),
-                "low": float(l),
-                "close": float(c),
-            })
-        return candles
+    connector = aiohttp.TCPConnector(family=socket.AF_INET)
+    timeout = aiohttp.ClientTimeout(total=8)
+    async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
+        async with session.get(url) as resp:
+            resp.raise_for_status()
+            payload = await resp.json()
+            if payload.get("error"):
+                raise ValueError(f"Kraken error: {payload['error']}")
+            result = payload.get("result", {})
+            ohlc_list = []
+            for k, v in result.items():
+                if k != "last" and isinstance(v, list):
+                    ohlc_list = v
+                    break
+            candles = []
+            for row in ohlc_list[-60:]:
+                _, o, h, l, c, *_ = row
+                candles.append({
+                    "open": float(o),
+                    "high": float(h),
+                    "low": float(l),
+                    "close": float(c),
+                })
+            return candles
 
 
 async def fetch_candles(asset_name: str, timeframe: str) -> List[Dict[str, float]]:
     source, yahoo_ticker, kraken_pair = SYMBOL_MAP.get(
-        asset_name, ("yahoo", "EURUSD=X", "EURUSD")
+        asset_name, ("yahoo", "EURUSD=X", "ZEURZUSD")
     )
     yahoo_tf, kraken_tf = TF_MAP.get(timeframe, ("1m", 1))
 
@@ -93,29 +95,31 @@ async def fetch_candles(asset_name: str, timeframe: str) -> List[Dict[str, float
     try:
         url = f"https://yahoo.com{yahoo_ticker}?interval={yahoo_tf}&range=5d"
         headers = {"User-Agent": "Mozilla/5.0"}
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(url, headers=headers)
-            resp.raise_for_status()
-            payload = resp.json()
-            result = next(iter(payload["chart"]["result"]))
-            quote_data = next(iter(result["indicators"]["quote"]))
+        connector = aiohttp.TCPConnector(family=socket.AF_INET)
+        timeout = aiohttp.ClientTimeout(total=5)
+        async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
+            async with session.get(url, headers=headers) as resp:
+                resp.raise_for_status()
+                payload = await resp.json()
+                result = next(iter(payload["chart"]["result"]))
+                quote_data = next(iter(result["indicators"]["quote"]))
 
-            opens = quote_data.get("open", [])
-            highs = quote_data.get("high", [])
-            lows = quote_data.get("low", [])
-            closes = quote_data.get("close", [])
+                opens = quote_data.get("open", [])
+                highs = quote_data.get("high", [])
+                lows = quote_data.get("low", [])
+                closes = quote_data.get("close", [])
 
-            candles = []
-            for o, h, l, c in zip(opens, highs, lows, closes):
-                if o is not None and h is not None and l is not None and c is not None:
-                    candles.append({
-                        "open": float(o),
-                        "high": float(h),
-                        "low": float(l),
-                        "close": float(c),
-                    })
-            if len(candles) >= 20:
-                return candles[-60:]
+                candles = []
+                for o, h, l, c in zip(opens, highs, lows, closes):
+                    if o is not None and h is not None and l is not None and c is not None:
+                        candles.append({
+                            "open": float(o),
+                            "high": float(h),
+                            "low": float(l),
+                            "close": float(c),
+                        })
+                if len(candles) >= 20:
+                    return candles[-60:]
     except Exception as e:
         logger.warning(f"Yahoo недоступний для {yahoo_ticker}, беремо Kraken 24/7: {e}")
 
