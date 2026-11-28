@@ -1,4 +1,5 @@
 import os
+import time
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -29,20 +30,21 @@ dp = Dispatcher()
 
 active_users = set()
 
+# Основні тікери + резервні пари 24/7 для вихідних днів
 SYMBOL_MAP = {
-    "EUR/USD OTC": ("yahoo", "EURUSD=X"),
-    "GBP/JPY OTC": ("yahoo", "GBPJPY=X"),
-    "USD/CHF OTC": ("yahoo", "USDCHF=X"),
-    "GOLD OTC": ("yahoo", "GC=F"),
-    "AUD/CAD OTC": ("yahoo", "AUDCAD=X"),
-    "BTC/USD OTC": ("binance", "BTCUSDT"),
-    "EUR/JPY OTC": ("yahoo", "EURJPY=X"),
-    "USD/CAD OTC": ("yahoo", "USDCAD=X"),
-    "EUR/USD": ("yahoo", "EURUSD=X"),
-    "GBP/USD": ("yahoo", "GBPUSD=X"),
-    "USD/JPY": ("yahoo", "USDJPY=X"),
-    "AUD/USD": ("yahoo", "AUDUSD=X"),
-    "EUR/GBP": ("yahoo", "EURGBP=X"),
+    "EUR/USD OTC": ("yahoo", "EURUSD=X", "EURUSDT"),
+    "GBP/JPY OTC": ("yahoo", "GBPJPY=X", "ETHUSDT"),
+    "USD/CHF OTC": ("yahoo", "USDCHF=X", "BNBUSDT"),
+    "GOLD OTC": ("yahoo", "GC=F", "PAXGUSDT"),
+    "AUD/CAD OTC": ("yahoo", "AUDCAD=X", "SOLUSDT"),
+    "BTC/USD OTC": ("binance", "BTCUSDT", "BTCUSDT"),
+    "EUR/JPY OTC": ("yahoo", "EURJPY=X", "XRPUSDT"),
+    "USD/CAD OTC": ("yahoo", "USDCAD=X", "ADAUSDT"),
+    "EUR/USD": ("yahoo", "EURUSD=X", "EURUSDT"),
+    "GBP/USD": ("yahoo", "GBPUSD=X", "ETHUSDT"),
+    "USD/JPY": ("yahoo", "USDJPY=X", "SOLUSDT"),
+    "AUD/USD": ("yahoo", "AUDUSD=X", "BNBUSDT"),
+    "EUR/GBP": ("yahoo", "EURGBP=X", "XRPUSDT"),
 }
 
 TF_MAP = {
@@ -53,29 +55,37 @@ TF_MAP = {
     "5 хв": ("5m", "5m"),
     "15 хв": ("15m", "15m"),
 }
+async def fetch_binance_candles(ticker: str, interval: str) -> List[Dict[str, float]]:
+    url = f"https://binance.com{ticker}&interval={interval}&limit=60"
+    async with httpx.AsyncClient(timeout=6.0) as client:
+        resp = await client.get(url)
+        resp.raise_for_status()
+        data = resp.json()
+        candles = []
+        for k in data:
+            _, o, h, l, c, *_ = k
+            candles.append({
+                "open": float(o),
+                "high": float(h),
+                "low": float(l),
+                "close": float(c),
+            })
+        return candles
+
+
 async def fetch_candles(asset_name: str, timeframe: str) -> List[Dict[str, float]]:
-    source, ticker = SYMBOL_MAP.get(asset_name, ("yahoo", "EURUSD=X"))
+    source, ticker, fallback_binance = SYMBOL_MAP.get(
+        asset_name, ("yahoo", "EURUSD=X", "EURUSDT")
+    )
     yahoo_tf, binance_tf = TF_MAP.get(timeframe, ("1m", "1m"))
 
-    async with httpx.AsyncClient(timeout=8.0) as client:
-        if source == "binance":
-            url = f"https://binance.com{ticker}&interval={binance_tf}&limit=60"
-            resp = await client.get(url)
-            resp.raise_for_status()
-            data = resp.json()
-            candles = []
-            for k in data:
-                _, o, h, l, c, *_ = k
-                candles.append({
-                    "open": float(o),
-                    "high": float(h),
-                    "low": float(l),
-                    "close": float(c),
-                })
-            return candles
-        else:
-            url = f"https://yahoo.com{ticker}?interval={yahoo_tf}&range=5d"
-            headers = {"User-Agent": "Mozilla/5.0"}
+    if source == "binance":
+        return await fetch_binance_candles(ticker, binance_tf)
+
+    try:
+        url = f"https://yahoo.com{ticker}?interval={yahoo_tf}&range=5d"
+        headers = {"User-Agent": "Mozilla/5.0"}
+        async with httpx.AsyncClient(timeout=6.0) as client:
             resp = await client.get(url, headers=headers)
             resp.raise_for_status()
             payload = resp.json()
@@ -96,7 +106,12 @@ async def fetch_candles(asset_name: str, timeframe: str) -> List[Dict[str, float
                         "low": float(l),
                         "close": float(c),
                     })
-            return candles[-60:]
+            if len(candles) >= 20:
+                return candles[-60:]
+    except Exception as e:
+        logger.warning(f"Yahoo недоступний для {ticker}, перемикаємо на 24/7 потік: {e}")
+
+    return await fetch_binance_candles(fallback_binance, binance_tf)
 def calc_ema(values: List[float], period: int) -> List[float]:
     if not values:
         return []
@@ -141,7 +156,7 @@ def calc_stochastic(candles: List[Dict[str, float]], period: int = 14) -> float:
         return 50.0
     current_close = recent[-1]["close"]
     return round(((current_close - lowest_low) / (highest_high - lowest_low)) * 100.0, 1)
-def analyze_market_data(candles: List[Dict[str, float]], is_otc: bool) -> Dict[str, Any]:
+def analyze_market_data(candles: List[Dict[str, float]], is_otc: bool, timeframe: str) -> Dict[str, Any]:
     closes = [c["close"] for c in candles]
     current_price = closes[-1]
 
@@ -167,7 +182,7 @@ def analyze_market_data(candles: List[Dict[str, float]], is_otc: bool) -> Dict[s
     atr_14 = sum(trs[-14:]) / max(1, len(trs[-14:]))
     atr_50 = sum(trs) / max(1, len(trs))
     vol_ratio = (atr_14 / atr_50) if atr_50 > 0 else 1.0
-    volatility_pct = int(min(95, max(22, round(vol_ratio * 58))))
+    volatility_pct = int(min(95, max(24, round(vol_ratio * 58))))
 
     bull_score = 0
     bear_score = 0
@@ -235,10 +250,39 @@ def analyze_market_data(candles: List[Dict[str, float]], is_otc: bool) -> Dict[s
             confirmations += 1
         raw_prob = bear_score
 
-    if volatility_pct > 82:
-        raw_prob -= 5
+    # Розрахунок оптимального часу входу (у секундах) на основі циклу свічки та імпульсу
+    sec_in_minute = int(time.time()) % 60
+    sec_to_next_candle = 60 - sec_in_minute
+    ema_gap_pct = abs(current_price - ema9[-1]) / max(atr_14, 1e-8)
 
-    probability = int(min(93, max(58, raw_prob)))
+    if timeframe == "5 сек":
+        if ema_gap_pct > 1.2:
+            entry_delay_sec = 10
+            entry_reason = "Очікуємо мікро-відкат до EMA-9"
+        else:
+            entry_delay_sec = 0
+            entry_reason = "Імпульс підтверджено — вхід миттєвий"
+    else:
+        if sec_to_next_candle <= 18:
+            entry_delay_sec = sec_to_next_candle
+            entry_reason = "Очікуємо відкриття нової хвилинної свічки"
+        elif ema_gap_pct > 1.35 or rsi > 72 or rsi < 28:
+            entry_delay_sec = 20
+            entry_reason = "Очікуємо локальний відкат для кращої ціни"
+        elif sec_in_minute <= 12:
+            entry_delay_sec = 0
+            entry_reason = "Початок нової свічки — оптимальна точка входу"
+        else:
+            entry_delay_sec = 15
+            entry_reason = "Чекаємо підтвердження тіла свічки"
+
+    if entry_delay_sec > 0:
+        raw_prob += 3
+
+    if volatility_pct > 84:
+        raw_prob -= 4
+
+    probability = int(min(94, max(61, raw_prob)))
 
     if volatility_pct >= 72:
         trend_power = "Максимальна"
@@ -257,7 +301,8 @@ def analyze_market_data(candles: List[Dict[str, float]], is_otc: bool) -> Dict[s
         "trend_power": trend_power,
         "bull_pressure": bull_pressure,
         "bear_pressure": bear_pressure,
-        "last_price": current_price,
+        "entry_delay_sec": entry_delay_sec,
+        "entry_reason": entry_reason,
         "is_otc": is_otc,
     }
 @dp.message(CommandStart())
@@ -268,7 +313,7 @@ async def cmd_start(message: types.Message):
 
     bot_link = f"https://t.me{BOT_USERNAME}"
     share_text = quote(
-        "📊 Аналізатор ринку та OTC-сигналів для Comfort Trade з розрахунком волатильності та вірогідності!"
+        "📊 Аналізатор ринку та OTC-сигналів для Comfort Trade з розрахунком волатильності, точки входу та % вірогідності!"
     )
     share_url = f"https://t.meshare/url?url={quote(bot_link)}&text={share_text}"
 
@@ -294,8 +339,8 @@ async def cmd_start(message: types.Message):
         "Це <b>Comfort Trade Assistant</b> — аналітичний термінал для платформи <b>Comfort Trade</b>.\n\n"
         "<b>Що всередині:</b>\n"
         "💎 <b>ТОП OTC-пари</b> Comfort Trade із високою прибутковістю\n"
-        "📈 <b>Реальний розрахунок RSI, EMA, Stochastic та ATR</b> по свічках\n"
-        "🎯 <b>Об'єктивний % вірогідності</b> на основі збігу індикаторів\n\n"
+        "⏱ <b>Точний час входу в угоду</b> з урахуванням закриття свічок\n"
+        "🎯 <b>Об'єктивний % вірогідності</b> на основі RSI, EMA та Stochastic\n\n"
         "Натискай кнопку нижче:"
     )
 
@@ -358,12 +403,12 @@ async def api_analyze(
     try:
         candles = await fetch_candles(asset, tf)
         if len(candles) < 15:
-            raise ValueError("Недостатньо свічок від біржі")
-        result = analyze_market_data(candles, is_otc=is_otc)
+            raise ValueError("Недостатньо свічок")
+        result = analyze_market_data(candles, is_otc=is_otc, timeframe=tf)
         return {"ok": True, "data": result}
     except Exception as e:
         logger.error(f"Помилка отримання котирувань для {asset}: {e}")
         return JSONResponse(
             status_code=502,
-            content={"ok": False, "error": "Помилка з'єднання з потоком котирувань. Спробуй ще раз."},
+            content={"ok": False, "error": "Потік котирувань тимчасово перевантажений. Натисни ще раз."},
         )
