@@ -46,6 +46,7 @@ SYMBOL_MAP = {
 }
 
 TF_MAP = {
+    "5 сек": ("1m", "1m"),
     "1 хв": ("1m", "1m"),
     "2 хв": ("2m", "3m"),
     "3 хв": ("5m", "3m"),
@@ -64,11 +65,12 @@ async def fetch_candles(asset_name: str, timeframe: str) -> List[Dict[str, float
             data = resp.json()
             candles = []
             for k in data:
+                _, o, h, l, c, *_ = k
                 candles.append({
-                    "open": float(k[1]),
-                    "high": float(k[2]),
-                    "low": float(k[3]),
-                    "close": float(k[4]),
+                    "open": float(o),
+                    "high": float(h),
+                    "low": float(l),
+                    "close": float(c),
                 })
             return candles
         else:
@@ -77,8 +79,8 @@ async def fetch_candles(asset_name: str, timeframe: str) -> List[Dict[str, float
             resp = await client.get(url, headers=headers)
             resp.raise_for_status()
             payload = resp.json()
-            result = payload["chart"]["result"][0]
-            quote_data = result["indicators"]["quote"][0]
+            result = next(iter(payload["chart"]["result"]))
+            quote_data = next(iter(result["indicators"]["quote"]))
 
             opens = quote_data.get("open", [])
             highs = quote_data.get("high", [])
@@ -99,7 +101,8 @@ def calc_ema(values: List[float], period: int) -> List[float]:
     if not values:
         return []
     k = 2 / (period + 1)
-    ema = [values[0]]
+    first_val = next(iter(values))
+    ema = [first_val]
     for price in values[1:]:
         ema.append(price * k + ema[-1] * (1 - k))
     return ema
@@ -349,7 +352,7 @@ async def get_config():
 @app.get("/api/analyze")
 async def api_analyze(
     asset: str = Query("EUR/USD OTC"),
-    tf: str = Query("1 хв"),
+    tf: str = Query("5 сек"),
 ):
     is_otc = "OTC" in asset.upper()
     try:
