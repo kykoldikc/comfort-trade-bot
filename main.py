@@ -3,8 +3,10 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from urllib.parse import quote
+from typing import List, Dict, Any
 
-from fastapi import FastAPI
+import httpx
+from fastapi import FastAPI, Query
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from aiogram import Bot, Dispatcher, types
@@ -20,14 +22,241 @@ logger = logging.getLogger(__name__)
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").rstrip("/")
-BOT_USERNAME = os.getenv("BOT_USERNAME", "YourBot").lstrip("@")
+BOT_USERNAME = os.getenv("BOT_USERNAME", "Dydavek_bot").lstrip("@")
 
 bot = Bot(token=BOT_TOKEN) if BOT_TOKEN else None
 dp = Dispatcher()
 
 active_users = set()
 
+SYMBOL_MAP = {
+    "EUR/USD OTC": ("yahoo", "EURUSD=X"),
+    "GBP/JPY OTC": ("yahoo", "GBPJPY=X"),
+    "USD/CHF OTC": ("yahoo", "USDCHF=X"),
+    "GOLD OTC": ("yahoo", "GC=F"),
+    "AUD/CAD OTC": ("yahoo", "AUDCAD=X"),
+    "BTC/USD OTC": ("binance", "BTCUSDT"),
+    "EUR/JPY OTC": ("yahoo", "EURJPY=X"),
+    "USD/CAD OTC": ("yahoo", "USDCAD=X"),
+    "EUR/USD": ("yahoo", "EURUSD=X"),
+    "GBP/USD": ("yahoo", "GBPUSD=X"),
+    "USD/JPY": ("yahoo", "USDJPY=X"),
+    "AUD/USD": ("yahoo", "AUDUSD=X"),
+    "EUR/GBP": ("yahoo", "EURGBP=X"),
+}
 
+TF_MAP = {
+    "1 хв": ("1m", "1m"),
+    "2 хв": ("2m", "3m"),
+    "3 хв": ("5m", "3m"),
+    "5 хв": ("5m", "5m"),
+    "15 хв": ("15m", "15m"),
+}
+async def fetch_candles(asset_name: str, timeframe: str) -> List[Dict[str, float]]:
+    source, ticker = SYMBOL_MAP.get(asset_name, ("yahoo", "EURUSD=X"))
+    yahoo_tf, binance_tf = TF_MAP.get(timeframe, ("1m", "1m"))
+
+    async with httpx.AsyncClient(timeout=8.0) as client:
+        if source == "binance":
+            url = f"https://binance.com{ticker}&interval={binance_tf}&limit=60"
+            resp = await client.get(url)
+            resp.raise_for_status()
+            data = resp.json()
+            candles = []
+            for k in data:
+                candles.append({
+                    "open": float(k[1]),
+                    "high": float(k[2]),
+                    "low": float(k[3]),
+                    "close": float(k[4]),
+                })
+            return candles
+        else:
+            url = f"https://yahoo.com{ticker}?interval={yahoo_tf}&range=5d"
+            headers = {"User-Agent": "Mozilla/5.0"}
+            resp = await client.get(url, headers=headers)
+            resp.raise_for_status()
+            payload = resp.json()
+            result = payload["chart"]["result"][0]
+            quote_data = result["indicators"]["quote"][0]
+
+            opens = quote_data.get("open", [])
+            highs = quote_data.get("high", [])
+            lows = quote_data.get("low", [])
+            closes = quote_data.get("close", [])
+
+            candles = []
+            for o, h, l, c in zip(opens, highs, lows, closes):
+                if o is not None and h is not None and l is not None and c is not None:
+                    candles.append({
+                        "open": float(o),
+                        "high": float(h),
+                        "low": float(l),
+                        "close": float(c),
+                    })
+            return candles[-60:]
+def calc_ema(values: List[float], period: int) -> List[float]:
+    if not values:
+        return []
+    k = 2 / (period + 1)
+    ema = [values[0]]
+    for price in values[1:]:
+        ema.append(price * k + ema[-1] * (1 - k))
+    return ema
+
+
+def calc_rsi(closes: List[float], period: int = 14) -> float:
+    if len(closes) < period + 1:
+        return 50.0
+    gains = []
+    losses = []
+    for i in range(1, len(closes)):
+        diff = closes[i] - closes[i - 1]
+        gains.append(max(diff, 0.0))
+        losses.append(max(-diff, 0.0))
+
+    avg_gain = sum(gains[:period]) / period
+    avg_loss = sum(losses[:period]) / period
+
+    for i in range(period, len(gains)):
+        avg_gain = (avg_gain * (period - 1) + gains[i]) / period
+        avg_loss = (avg_loss * (period - 1) + losses[i]) / period
+
+    if avg_loss == 0:
+        return 100.0
+    rs = avg_gain / avg_loss
+    return round(100.0 - (100.0 / (1.0 + rs)), 1)
+
+
+def calc_stochastic(candles: List[Dict[str, float]], period: int = 14) -> float:
+    if len(candles) < period:
+        return 50.0
+    recent = candles[-period:]
+    lowest_low = min(c["low"] for c in recent)
+    highest_high = max(c["high"] for c in recent)
+    if highest_high == lowest_low:
+        return 50.0
+    current_close = recent[-1]["close"]
+    return round(((current_close - lowest_low) / (highest_high - lowest_low)) * 100.0, 1)
+def analyze_market_data(candles: List[Dict[str, float]], is_otc: bool) -> Dict[str, Any]:
+    closes = [c["close"] for c in candles]
+    current_price = closes[-1]
+
+    rsi = calc_rsi(closes, 14)
+    ema9 = calc_ema(closes, 9)
+    ema21 = calc_ema(closes, 21)
+    ema_bull = ema9[-1] > ema21[-1] and current_price >= ema9[-1]
+    ema_bear = ema9[-1] < ema21[-1] and current_price <= ema9[-1]
+    stoch = calc_stochastic(candles, 14)
+
+    recent_5 = candles[-5:]
+    green_candles = sum(1 for c in recent_5 if c["close"] > c["open"])
+    red_candles = sum(1 for c in recent_5 if c["close"] < c["open"])
+
+    trs = []
+    for i in range(1, len(candles)):
+        h = candles[i]["high"]
+        l = candles[i]["low"]
+        pc = candles[i - 1]["close"]
+        tr = max(h - l, abs(h - pc), abs(l - pc))
+        trs.append(tr)
+
+    atr_14 = sum(trs[-14:]) / max(1, len(trs[-14:]))
+    atr_50 = sum(trs) / max(1, len(trs))
+    vol_ratio = (atr_14 / atr_50) if atr_50 > 0 else 1.0
+    volatility_pct = int(min(95, max(22, round(vol_ratio * 58))))
+
+    bull_score = 0
+    bear_score = 0
+    confirmations = 0
+
+    if rsi < 32:
+        bull_score += 28
+    elif rsi > 68:
+        bear_score += 28
+    elif 50 <= rsi <= 68:
+        bull_score += 22
+    else:
+        bear_score += 22
+
+    if ema_bull:
+        bull_score += 26
+    elif ema_bear:
+        bear_score += 26
+    else:
+        if ema9[-1] >= ema21[-1]:
+            bull_score += 14
+        else:
+            bear_score += 14
+
+    if stoch < 25:
+        bull_score += 24
+    elif stoch > 75:
+        bear_score += 24
+    elif stoch >= 50:
+        bull_score += 16
+    else:
+        bear_score += 16
+
+    if green_candles >= 3:
+        bull_score += 22
+    elif red_candles >= 3:
+        bear_score += 22
+    else:
+        bull_score += 10
+        bear_score += 10
+
+    is_call = bull_score >= bear_score
+    total_points = bull_score + bear_score
+    bull_pressure = int(round((bull_score / total_points) * 100)) if total_points > 0 else 50
+    bear_pressure = 100 - bull_pressure
+
+    if is_call:
+        if rsi < 35 or (50 <= rsi <= 68):
+            confirmations += 1
+        if ema9[-1] >= ema21[-1]:
+            confirmations += 1
+        if stoch < 30 or stoch >= 50:
+            confirmations += 1
+        if green_candles >= 3:
+            confirmations += 1
+        raw_prob = bull_score
+    else:
+        if rsi > 65 or (32 <= rsi < 50):
+            confirmations += 1
+        if ema9[-1] < ema21[-1]:
+            confirmations += 1
+        if stoch > 70 or stoch < 50:
+            confirmations += 1
+        if red_candles >= 3:
+            confirmations += 1
+        raw_prob = bear_score
+
+    if volatility_pct > 82:
+        raw_prob -= 5
+
+    probability = int(min(93, max(58, raw_prob)))
+
+    if volatility_pct >= 72:
+        trend_power = "Максимальна"
+    elif volatility_pct >= 45:
+        trend_power = "Висока"
+    else:
+        trend_power = "Помірна"
+
+    return {
+        "direction": "CALL" if is_call else "PUT",
+        "probability": probability,
+        "confirmations": confirmations,
+        "volatility": volatility_pct,
+        "rsi": rsi,
+        "ema_trend": "Висхідний" if ema9[-1] >= ema21[-1] else "Низхідний",
+        "trend_power": trend_power,
+        "bull_pressure": bull_pressure,
+        "bear_pressure": bear_pressure,
+        "last_price": current_price,
+        "is_otc": is_otc,
+    }
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message):
     user_id = message.from_user.id
@@ -59,12 +288,12 @@ async def cmd_start(message: types.Message):
 
     welcome_text = (
         f"Вітаю, <b>{first_name}</b>! 👋\n\n"
-        "Це <b>Comfort Trade Assistant</b> — інтелектуальний помічник для аналізу ринку виключно під платформу <b>Comfort Trade</b>.\n\n"
+        "Це <b>Comfort Trade Assistant</b> — аналітичний термінал для платформи <b>Comfort Trade</b>.\n\n"
         "<b>Що всередині:</b>\n"
-        "💎 <b>ТОП OTC-пари</b> з найвищою прибутковістю прямо зараз\n"
-        "📈 <b>Індикатор волатильності</b> та тиску покупців/продавців\n"
-        "🎯 <b>Розрахунок % вірогідності</b> відпрацювання сигналу\n\n"
-        "Натискай кнопку нижче, щоб запустити термінал:"
+        "💎 <b>ТОП OTC-пари</b> Comfort Trade із високою прибутковістю\n"
+        "📈 <b>Реальний розрахунок RSI, EMA, Stochastic та ATR</b> по свічках\n"
+        "🎯 <b>Об'єктивний % вірогідності</b> на основі збігу індикаторів\n\n"
+        "Натискай кнопку нижче:"
     )
 
     await message.answer(welcome_text, reply_markup=keyboard, parse_mode="HTML")
@@ -72,11 +301,10 @@ async def cmd_start(message: types.Message):
 
 async def start_polling():
     if not bot:
-        logger.warning("BOT_TOKEN не задано! Бот не запущений.")
+        logger.warning("BOT_TOKEN не задано!")
         return
     try:
         await bot.delete_webhook(drop_pending_updates=True)
-        logger.info("Запуск Telegram бота у режимі polling...")
         await dp.start_polling(bot)
     except Exception as e:
         logger.error(f"Помилка polling: {e}")
@@ -106,11 +334,7 @@ async def serve_index():
 async def health_check():
     return JSONResponse(
         status_code=200,
-        content={
-            "status": "ok",
-            "service": "Comfort Trade Assistant",
-            "users_count": len(active_users),
-        },
+        content={"status": "ok", "users_count": len(active_users)},
     )
 
 
@@ -120,3 +344,23 @@ async def get_config():
         "bot_username": BOT_USERNAME,
         "bot_link": f"https://t.me{BOT_USERNAME}",
     }
+
+
+@app.get("/api/analyze")
+async def api_analyze(
+    asset: str = Query("EUR/USD OTC"),
+    tf: str = Query("1 хв"),
+):
+    is_otc = "OTC" in asset.upper()
+    try:
+        candles = await fetch_candles(asset, tf)
+        if len(candles) < 15:
+            raise ValueError("Недостатньо свічок від біржі")
+        result = analyze_market_data(candles, is_otc=is_otc)
+        return {"ok": True, "data": result}
+    except Exception as e:
+        logger.error(f"Помилка отримання котирувань для {asset}: {e}")
+        return JSONResponse(
+            status_code=502,
+            content={"ok": False, "error": "Помилка з'єднання з потоком котирувань. Спробуй ще раз."},
+        )
