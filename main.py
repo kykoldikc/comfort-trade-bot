@@ -93,6 +93,7 @@ async def fetch_twelvedata_candles(symbol: str, interval: str) -> List[Dict[str,
         f"https://twelvedata.com"
         f"?symbol={symbol}&interval={interval}&outputsize=60&apikey={TWELVE_DATA_KEY}"
     )
+
     connector = aiohttp.TCPConnector(family=socket.AF_INET)
     timeout = aiohttp.ClientTimeout(total=6.0)
 
