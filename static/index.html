@@ -5,169 +5,150 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Comfort Trade Pro</title>
   <script src="https://telegram.org"></script>
-  <link rel="stylesheet" href="/static/style.css?v=12" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #0b0f17; color: #f1f5f9; padding: 16px; min-height: 100vh; }
+    .container { max-width: 440px; margin: 0 auto; }
+    .header { text-align: center; margin-bottom: 18px; }
+    .header h1 { font-size: 20px; font-weight: 700; color: #38bdf8; }
+    .header p { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: #131b2b; padding: 5px; border-radius: 12px; margin-bottom: 14px; }
+    .tab { padding: 10px; border: none; border-radius: 9px; background: transparent; color: #94a3b8; font-weight: 600; font-size: 13px; cursor: pointer; }
+    .tab.active { background: #1e293b; color: #38bdf8; }
+    .card { background: #131b2b; border: 1px solid #1e293b; border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+    label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
+    select { width: 100%; padding: 12px; border-radius: 10px; background: #0b0f17; color: #f8fafc; border: 1px solid #334155; font-size: 15px; font-weight: 600; margin-bottom: 14px; }
+    .tf-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 16px; }
+    .tf-btn { padding: 9px 4px; border-radius: 8px; border: 1px solid #334155; background: #0b0f17; color: #cbd5e1; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .tf-btn.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .btn-main { width: 100%; padding: 14px; border: none; border-radius: 12px; background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .btn-main:disabled { opacity: 0.6; }
+    .result { display: none; }
+    .signal-box { text-align: center; padding: 16px; border-radius: 12px; margin-bottom: 12px; }
+    .signal-call { background: rgba(16, 185, 129, 0.15); border: 1px solid #10b981; color: #34d399; }
+    .signal-put { background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; color: #f87171; }
+    .signal-title { font-size: 24px; font-weight: 800; letter-spacing: 0.5px; }
+    .signal-sub { font-size: 13px; margin-top: 4px; color: #cbd5e1; }
+    .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #1e293b; font-size: 13px; }
+    .row:last-child { border-bottom: none; }
+    .row span:first-child { color: #94a3b8; }
+    .row span:last-child { font-weight: 600; color: #f1f5f9; }
+    .error-box { display: none; background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; color: #fca5a5; padding: 12px; border-radius: 12px; font-size: 13px; margin-bottom: 14px; }
+  </style>
 </head>
 <body>
+  <div class="container">
+    <div class="header">
+      <h1>COMFORT TRADE PRO</h1>
+      <p>Технічний аналіз OTC та валютних пар</p>
+    </div>
 
-  <div class="temp-bg-wrapper">
-    <div class="bg-orb orb-1"></div>
-    <div class="bg-orb orb-2"></div>
-    <div class="bg-grid"></div>
+    <div class="tabs">
+      <button class="tab active" id="tab-otc" onclick="switchCategory('otc')">OTC (24/7)</button>
+      <button class="tab" id="tab-forex" onclick="switchCategory('forex')">Валютні пари</button>
+    </div>
+
+    <div class="card">
+      <label for="assetSelect">Оберіть торговий актив</label>
+      <select id="assetSelect"></select>
+
+      <label>Час експірації</label>
+      <div class="tf-grid" id="tfGrid">
+        <button class="tf-btn active" data-tf="1 хв">1 хв</button>
+        <button class="tf-btn" data-tf="2 хв">2 хв</button>
+        <button class="tf-btn" data-tf="3 хв">3 хв</button>
+        <button class="tf-btn" data-tf="5 хв">5 хв</button>
+        <button class="tf-btn" data-tf="15 хв">15 хв</button>
+      </div>
+
+      <button class="btn-main" id="analyzeBtn" onclick="runAnalysis()">Отримати точний сигнал</button>
+    </div>
+
+    <div class="error-box" id="errorBox"></div>
+
+    <div class="card result" id="resultCard">
+      <div class="signal-box" id="signalBox">
+        <div class="signal-title" id="signalText">—</div>
+        <div class="signal-sub" id="confidenceText">Точність: —%</div>
+      </div>
+      <div class="row"><span>Актив / Час</span><span id="resMeta">—</span></div>
+      <div class="row"><span>Поточна ціна</span><span id="resPrice">—</span></div>
+      <div class="row"><span>Тренд (EMA 9/21)</span><span id="resEma">—</span></div>
+      <div class="row"><span>RSI (14) / Stoch</span><span id="resRsi">—</span></div>
+      <div class="row"><span>MACD імпульс</span><span id="resMacd">—</span></div>
+      <div class="row"><span>Волатильність</span><span id="resVol">—</span></div>
+    </div>
   </div>
+  <script>
+    if (window.Telegram && window.Telegram.WebApp) {
+      window.Telegram.WebApp.expand();
+    }
 
-  <main class="app-container">
+    const ASSETS = {
+      otc: ["EUR/USD OTC", "GBP/USD OTC", "USD/JPY OTC", "GBP/JPY OTC", "AUD/CAD OTC", "EUR/JPY OTC", "USD/CHF OTC", "XAU/USD OTC"],
+      forex: ["EUR/USD", "GBP/USD", "USD/JPY", "GBP/JPY", "AUD/CAD", "EUR/JPY", "USD/CHF", "XAU/USD (GOLD)"]
+    };
 
-    <header class="glass-card header-bar">
-      <div class="brand-box">
-        <div class="brand-logo">
-          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-          </svg>
-        </div>
-        <div>
-          <h1 class="brand-title">COMFORT TRADE PRO</h1>
-          <div class="brand-status">
-            <span class="pulse-dot"></span>
-            <span id="liveFeedLabel">Real-Time Market Feed</span>
-          </div>
-        </div>
-      </div>
+    let selectedTf = "1 хв";
 
-      <button id="shareBtn" class="share-btn" type="button">
-        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-        </svg>
-        <span>Поділитися</span>
-      </button>
-    </header>
+    function switchCategory(cat) {
+      document.getElementById("tab-otc").classList.toggle("active", cat === "otc");
+      document.getElementById("tab-forex").classList.toggle("active", cat === "forex");
+      const sel = document.getElementById("assetSelect");
+      sel.innerHTML = ASSETS[cat].map(a => `<option value="${a}">${a}</option>`).join("");
+      document.getElementById("resultCard").style.display = "none";
+      document.getElementById("errorBox").style.display = "none";
+    }
 
-    <section class="section-block">
-      <div class="section-head">
-        <span class="section-title">🔥 АКТИВНІ ПАРИ 24/7 (КРИПТО)</span>
-        <span class="live-tag">100% Live потік</span>
-      </div>
-      <div id="topOtcList" class="top-otc-scroll"></div>
-    </section>
-    <section class="glass-card card-pad space-y">
-      <div class="market-tabs">
-        <button id="tabOtc" class="market-tab active" type="button">⚡ Крипто 24/7</button>
-        <button id="tabForex" class="market-tab" type="button">🌐 Форекс (Пн–Пт)</button>
-      </div>
+    document.querySelectorAll(".tf-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tf-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedTf = btn.dataset.tf;
+      });
+    });
 
-      <div class="field-group">
-        <div class="field-label-row">
-          <span class="field-label">Актив (звіряй ціну з графіком)</span>
-          <span id="livePriceBadge" class="payout-badge">Ціна: ---</span>
-        </div>
-        <div class="select-wrap">
-          <select id="assetSelect" class="custom-select"></select>
-          <svg class="select-arrow" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-          </svg>
-        </div>
-      </div>
+    async function runAnalysis() {
+      const asset = document.getElementById("assetSelect").value;
+      const btn = document.getElementById("analyzeBtn");
+      const errBox = document.getElementById("errorBox");
+      const resCard = document.getElementById("resultCard");
 
-      <div class="field-group">
-        <span class="field-label">Час експірації (рекомендовано 2–5 хв)</span>
-        <div id="timeframeGroup" class="tf-grid">
-          <button data-tf="1 хв" class="tf-btn" type="button">1 хв</button>
-          <button data-tf="2 хв" class="tf-btn active" type="button">2 хв</button>
-          <button data-tf="3 хв" class="tf-btn" type="button">3 хв</button>
-          <button data-tf="5 хв" class="tf-btn" type="button">5 хв</button>
-          <button data-tf="15 хв" class="tf-btn" type="button">15 хв</button>
-        </div>
-      </div>
-    </section>
+      btn.disabled = true;
+      btn.textContent = "Аналізуємо ринок...";
+      errBox.style.display = "none";
 
-    <section class="glass-card card-pad space-y">
-      <div class="field-label-row">
-        <span class="section-title">ВОЛАТИЛЬНІСТЬ (ATR)</span>
-        <span id="volatilityStatus" class="vol-status optimal">Оптимальна</span>
-      </div>
+      try {
+        const resp = await fetch(`/api/analyze?asset=${encodeURIComponent(asset)}&tf=${encodeURIComponent(selectedTf)}`);
+        const data = await resp.json();
 
-      <div class="progress-track">
-        <div id="volatilityBar" class="progress-fill" style="width: 50%"></div>
-      </div>
+        if (!resp.ok || data.status === "error") {
+          throw new Error(data.message || "Потік даних тимчасово недоступний");
+        }
 
-      <div class="metrics-grid">
-        <div class="metric-box">
-          <div class="metric-name">RSI (14)</div>
-          <div id="rsiValue" class="metric-val cyan">--</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-name">EMA 9/21</div>
-          <div id="emaValue" class="metric-val green">--</div>
-        </div>
-        <div class="metric-box">
-          <div class="metric-name">Стан ринку</div>
-          <div id="trendPowerValue" class="metric-val amber">--</div>
-        </div>
-      </div>
+        const box = document.getElementById("signalBox");
+        box.className = "signal-box " + (data.direction === "CALL" ? "signal-call" : "signal-put");
+        document.getElementById("signalText").textContent = data.signal;
+        document.getElementById("confidenceText").textContent = `Ймовірність відпрацювання: ${data.confidence}%`;
+        document.getElementById("resMeta").textContent = `${data.asset} • ${data.timeframe}`;
+        document.getElementById("resPrice").textContent = data.price;
+        document.getElementById("resEma").textContent = data.indicators.ema_trend;
+        document.getElementById("resRsi").textContent = `${data.indicators.rsi} / ${data.indicators.stochastic}`;
+        document.getElementById("resMacd").textContent = data.indicators.macd;
+        document.getElementById("resVol").textContent = `${data.volatility}%`;
 
-      <div class="pressure-box">
-        <div class="pressure-labels">
-          <span class="green">Сигнали ВГОРУ: <b id="bullPower">50%</b></span>
-          <span class="red">Сигнали ВНИЗ: <b id="bearPower">50%</b></span>
-        </div>
-        <div class="pressure-track">
-          <div id="bullBar" class="pressure-bull" style="width: 50%"></div>
-        </div>
-      </div>
-    </section>
-    <button id="analyzeBtn" class="analyze-btn" type="button">
-      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-      </svg>
-      <span id="analyzeBtnText">Аналізувати реальний ринок</span>
-    </button>
+        resCard.style.display = "block";
+      } catch (e) {
+        resCard.style.display = "none";
+        errBox.textContent = `⚠️ ${e.message}`;
+        errBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Отримати точний сигнал";
+      }
+    }
 
-    <!-- Попередження, якщо біржа закрита (вихідні) -->
-    <section id="marketClosedBox" class="glass-card card-pad hidden" style="border-color: rgba(251, 191, 36, 0.5);">
-      <div style="font-size: 13px; font-weight: 800; color: #fbbf24;">⚠️ Потік даних недоступний</div>
-      <div id="marketClosedText" style="font-size: 12px; color: #cbd5e1; margin-top: 4px; line-height: 1.4;"></div>
-    </section>
-
-    <section id="signalCard" class="glass-card signal-card hidden">
-      <div class="signal-top">
-        <div class="signal-info">
-          <div class="signal-badges">
-            <span id="sigAsset" class="sig-asset">BTC/USD</span>
-            <span id="sigTime" class="sig-time">2 хв</span>
-          </div>
-          <div class="sig-hint">Вердикт 5 індикаторів:</div>
-          <div id="sigDirection" class="sig-dir green">КУПИТИ / ВГОРУ 🟢</div>
-        </div>
-
-        <div class="ring-wrap">
-          <svg width="76" height="76" viewBox="0 0 36 36" class="ring-svg">
-            <path class="ring-bg" stroke-width="3.2" fill="none"
-              d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-            <path id="probCircle" class="ring-val green" stroke-dasharray="74, 100" stroke-width="3.2" stroke-linecap="round" fill="none"
-              d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
-          </svg>
-          <div class="ring-center">
-            <span id="probText" class="ring-num">74%</span>
-            <span class="ring-sub">ШАНС</span>
-          </div>
-        </div>
-      </div>
-
-      <div id="entryTimerBox" style="margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25);">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-          <span style="font-size: 11px; color: #94a3b8; font-weight: 600;">⏱ Рекомендація входу:</span>
-          <span id="entryTimerBadge" style="font-size: 13px; font-weight: 800; color: #38bdf8;">Зараз</span>
-        </div>
-        <div id="entryReasonText" style="font-size: 11px; color: #cbd5e1; margin-top: 4px;"></div>
-      </div>
-
-      <div class="signal-footer">
-        <span>Збіг індикаторів:</span>
-        <span id="sigQuality" class="green">5/5 підтверджень</span>
-      </div>
-    </section>
-
-  </main>
-
-  <script src="/static/app.js?v=12"></script>
+    switchCategory("otc");
+  </script>
 </body>
 </html>
