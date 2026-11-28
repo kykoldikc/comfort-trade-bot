@@ -1,0 +1,109 @@
+* {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-color: #070b14;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* TEMPORARY BACKGROUND - REPLACE HERE */
+.temp-bg-wrapper {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 0%, #0f1c34 0%, #060911 100%);
+}
+
+.bg-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.45;
+  animation: floatOrb 14s ease-in-out infinite alternate;
+}
+
+.orb-1 {
+  width: 260px;
+  height: 260px;
+  background: #00e676;
+  top: -60px;
+  left: -70px;
+}
+
+.orb-2 {
+  width: 280px;
+  height: 280px;
+  background: #00b0ff;
+  bottom: 10%;
+  right: -80px;
+  animation-delay: -5s;
+}
+
+.orb-3 {
+  width: 200px;
+  height: 200px;
+  background: #7c4dff;
+  top: 45%;
+  left: 20%;
+  opacity: 0.25;
+  animation-delay: -9s;
+}
+
+.bg-grid {
+  position: absolute;
+  inset: 0;
+  background-image: 
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@keyframes floatOrb {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    transform: translate(35px, 45px) scale(1.15);
+  }
+}
+/* END TEMPORARY BACKGROUND */
+
+.glass-card {
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.market-tab.active {
+  background: linear-gradient(135deg, rgba(0, 230, 118, 0.2), rgba(0, 176, 255, 0.2));
+  color: #ffffff;
+  border: 1px solid rgba(0, 230, 118, 0.35);
+}
+
+.tf-btn {
+  background: rgba(15, 23, 42, 0.7);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #94a3b8;
+}
+
+.tf-btn.active {
+  background: rgba(0, 230, 118, 0.16);
+  border-color: #00e676;
+  color: #00e676;
+  box-shadow: 0 0 15px rgba(0, 230, 118, 0.2);
+}
