@@ -164,7 +164,7 @@ async def fetch_twelvedata_candles(symbol: str, interval: str) -> List[Dict[str,
             return candles
 def calc_ema(values: List[float], period: int) -> List[float]:
     k = 2.0 / (period + 1)
-    first = float(values[0])
+    first = float(next(iter(values)))
     ema = [first]
     for price in values[1:]:
         ema.append(float(price) * k + ema[-1] * (1.0 - k))
