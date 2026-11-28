@@ -31,6 +31,7 @@ let currentMarket = 'otc';
 let selectedAsset = ASSETS_DATA.otc.at(0);
 let selectedTimeframe = '5 сек';
 let botLink = 'https://t.me';
+let countdownInterval = null;
 
 const topOtcList = document.getElementById('topOtcList');
 const tabOtc = document.getElementById('tabOtc');
@@ -158,11 +159,40 @@ function applyMetricsToUI(data) {
   document.getElementById('bearPower').textContent = `${data.bear_pressure}%`;
   document.getElementById('bullBar').style.width = `${data.bull_pressure}%`;
 }
+
+function startEntryTimer(seconds, reason) {
+  if (countdownInterval) clearInterval(countdownInterval);
+  const badge = document.getElementById('entryTimerBadge');
+  const reasonEl = document.getElementById('entryReasonText');
+  reasonEl.textContent = reason || 'Точка входу розрахована';
+
+  if (!seconds || seconds <= 0) {
+    badge.textContent = 'ЗАРАЗ (0–5 сек) ⚡';
+    badge.style.color = '#00e676';
+    return;
+  }
+
+  let left = seconds;
+  badge.textContent = `Через ${left} сек`;
+  badge.style.color = '#38bdf8';
+
+  countdownInterval = setInterval(() => {
+    left -= 1;
+    if (left <= 0) {
+      clearInterval(countdownInterval);
+      badge.textContent = 'ЗАХОДИМО ЗАРАЗ! 🚀';
+      badge.style.color = '#00e676';
+      triggerHaptic('success');
+    } else {
+      badge.textContent = `Через ${left} сек`;
+    }
+  }, 1000);
+}
 async function fetchRealAnalysis(showSignal = false) {
   if (showSignal) {
     triggerHaptic('medium');
     analyzeBtn.disabled = true;
-    analyzeBtnText.textContent = 'Розрахунок індикаторів...';
+    analyzeBtnText.textContent = 'Розрахунок свічок та входу...';
     signalCard.classList.add('hidden');
   }
 
@@ -217,6 +247,8 @@ async function fetchRealAnalysis(showSignal = false) {
       } else {
         sigQuality.textContent = `Помірна (Збіг ${data.confirmations}/4)`;
       }
+
+      startEntryTimer(data.entry_delay_sec, data.entry_reason);
 
       signalCard.classList.remove('hidden');
       triggerHaptic('success');
