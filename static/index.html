@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Comfort Trade Assistant</title>
   <script src="https://telegram.org"></script>
-  <link rel="stylesheet" href="/static/style.css?v=8" />
+  <link rel="stylesheet" href="/static/style.css?v=10" />
 </head>
 <body>
 
@@ -147,6 +147,17 @@
         </div>
       </div>
 
+      <!-- Блок оптимального часу входу в угоду -->
+      <div style="margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25);">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <span style="font-size: 11px; color: #94a3b8; font-weight: 600;">⏱ Оптимальний вхід:</span>
+          <span id="entryTimerBadge" style="font-size: 13px; font-weight: 800; color: #38bdf8;">Через 15 сек</span>
+        </div>
+        <div id="entryReasonText" style="font-size: 11px; color: #cbd5e1; margin-top: 4px;">
+          Очікуємо відкриття нової свічки
+        </div>
+      </div>
+
       <div class="signal-footer">
         <span>Точність за індикаторами:</span>
         <span id="sigQuality" class="green">Максимальна (4/4)</span>
@@ -155,6 +166,6 @@
 
   </main>
 
-  <script src="/static/app.js?v=8"></script>
+  <script src="/static/app.js?v=10"></script>
 </body>
 </html>
