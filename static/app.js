@@ -1,3 +1,65 @@
+const tg = window.Telegram?.WebApp;
+
+if (tg) {
+  tg.ready();
+  tg.expand();
+  if (tg.setHeaderColor) tg.setHeaderColor('#070b14');
+  if (tg.setBackgroundColor) tg.setBackgroundColor('#070b14');
+}
+
+const ASSETS_DATA = {
+  otc: [
+    { name: 'EUR/USD OTC', payout: 92, tag: '💎 Топ профіт', hot: true },
+    { name: 'GBP/JPY OTC', payout: 91, tag: '🔥 Популярний', hot: true },
+    { name: 'USD/CHF OTC', payout: 89, tag: '💎 Топ профіт', hot: true },
+    { name: 'GOLD OTC', payout: 90, tag: '🔥 Популярний', hot: true },
+    { name: 'AUD/CAD OTC', payout: 88, tag: '⚡ Стабільний', hot: true },
+    { name: 'BTC/USD OTC', payout: 87, tag: '🚀 Крипто', hot: false },
+    { name: 'EUR/JPY OTC', payout: 86, tag: 'Стандарт', hot: false },
+    { name: 'USD/CAD OTC', payout: 85, tag: 'Стандарт', hot: false },
+  ],
+  forex: [
+    { name: 'EUR/USD', payout: 84, tag: 'Біржа', hot: false },
+    { name: 'GBP/USD', payout: 83, tag: 'Біржа', hot: false },
+    { name: 'USD/JPY', payout: 82, tag: 'Біржа', hot: false },
+    { name: 'AUD/USD', payout: 80, tag: 'Біржа', hot: false },
+    { name: 'EUR/GBP', payout: 79, tag: 'Біржа', hot: false },
+  ]
+};
+
+let currentMarket = 'otc';
+let selectedAsset = ASSETS_DATA.otc.at(0);
+let selectedTimeframe = '5 сек';
+let botLink = 'https://t.me';
+
+const topOtcList = document.getElementById('topOtcList');
+const tabOtc = document.getElementById('tabOtc');
+const tabForex = document.getElementById('tabForex');
+const assetSelect = document.getElementById('assetSelect');
+const assetPayoutBadge = document.getElementById('assetPayoutBadge');
+const tfButtons = document.querySelectorAll('.tf-btn');
+const analyzeBtn = document.getElementById('analyzeBtn');
+const analyzeBtnText = document.getElementById('analyzeBtnText');
+const signalCard = document.getElementById('signalCard');
+const shareBtn = document.getElementById('shareBtn');
+
+fetch('/api/config')
+  .then(res => res.json())
+  .then(data => {
+    if (data.bot_link) botLink = data.bot_link;
+  })
+  .catch(() => {});
+
+function triggerHaptic(type = 'light') {
+  if (!tg?.HapticFeedback) return;
+  if (type === 'success') {
+    tg.HapticFeedback.notificationOccurred('success');
+  } else if (type === 'error') {
+    tg.HapticFeedback.notificationOccurred('error');
+  } else {
+    tg.HapticFeedback.impactOccurred(type);
+  }
+}
 function renderTopOtc() {
   const hotAssets = ASSETS_DATA.otc.filter(item => item.hot);
   topOtcList.innerHTML = '';
@@ -42,7 +104,7 @@ function populateAssetSelect() {
     opt.textContent = `${item.name} (${item.payout}%)`;
     assetSelect.appendChild(opt);
   });
-  selectedAsset = list[0];
+  selectedAsset = list.at(0);
   updateAssetUI();
 }
 
@@ -83,7 +145,7 @@ function applyMetricsToUI(data) {
     volStatus.className = 'vol-status high';
   }
 
-  document.getElementById('rsiValue').textContent = data.rsi.toFixed(1);
+  document.getElementById('rsiValue').textContent = Number(data.rsi).toFixed(1);
 
   const isBullTrend = data.ema_trend === 'Висхідний';
   const emaEl = document.getElementById('emaValue');
@@ -187,7 +249,7 @@ tabForex.addEventListener('click', () => {
 assetSelect.addEventListener('change', (e) => {
   triggerHaptic('light');
   const list = ASSETS_DATA[currentMarket];
-  selectedAsset = list.find(i => i.name === e.target.value) || list[0];
+  selectedAsset = list.find(i => i.name === e.target.value) || list.at(0);
   updateAssetUI();
   renderTopOtc();
   fetchRealAnalysis(false);
