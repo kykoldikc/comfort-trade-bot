@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Comfort Trade Assistant</title>
+  <script src="https://telegram.org"></script>
+  <script src="https://tailwindcss.com"></script>
+  <link rel="preconnect" href="https://googleapis.com">
+  <link rel="preconnect" href="https://gstatic.com" crossorigin>
+  <link href="https://googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body class="text-white antialiased selection:bg-emerald-500/30">
+
+  <!-- Тимчасовий анімований бекграунд -->
+  <div class="temp-bg-wrapper">
+    <div class="bg-orb orb-1"></div>
+    <div class="bg-orb orb-2"></div>
+    <div class="bg-orb orb-3"></div>
+    <div class="bg-grid"></div>
+  </div>
+
+  <!-- Головний контейнер -->
+  <div class="relative z-10 max-w-md mx-auto px-4 pt-3 pb-10 space-y-4">
+
+    <!-- Шапка -->
+    <header class="flex items-center justify-between glass-card px-4 py-3 rounded-2xl">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-400 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+          <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm font-extrabold tracking-wide uppercase text-white">Comfort Trade</h1>
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="text-[11px] text-slate-400 font-medium">AI Market Analyzer</span>
+          </div>
+        </div>
+      </div>
+
+      <button id="shareBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 active:scale-95 transition text-xs font-semibold text-cyan-300 border border-white/10">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+        </svg>
+        <span>Поділитися</span>
+      </button>
+    </header>
+
+    <!-- Блок 1: ТОП профітних та популярних OTC на Comfort Trade -->
+    <section class="space-y-2">
+      <div class="flex items-center justify-between px-1">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+          <span>🔥 ТОП OTC Comfort Trade</span>
+        </h2>
+        <span class="text-[11px] text-emerald-400 font-medium">Оновлено зараз</span>
+      </div>
+
+      <div id="topOtcList" class="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+        <!-- Генерується через JS -->
+      </div>
+    </section>
+
+    <!-- Блок 2: Вибір ринку, активу та часу експірації -->
+    <section class="glass-card p-4 rounded-2xl space-y-4">
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950/60 border border-white/5">
+        <button id="tabOtc" class="market-tab active py-2 rounded-lg text-xs font-bold transition">
+          ⚡ OTC-ринок
+        </button>
+        <button id="tabForex" class="market-tab py-2 rounded-lg text-xs font-bold text-slate-400 transition">
+          🌐 Біржові пари
+        </button>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="flex justify-between items-center">
+          <label class="text-xs font-medium text-slate-400">Актив Comfort Trade</label>
+          <span id="assetPayoutBadge" class="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
+            Виплата: 92%
+          </span>
+        </div>
+        <div class="relative">
+          <select id="assetSelect" class="w-full appearance-none bg-slate-900/90 border border-white/10 rounded-xl px-3.5 py-3 text-sm font-bold text-white focus:outline-none focus:border-cyan-400 transition">
+          </select>
+          <div class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <label class="text-xs font-medium text-slate-400">Час експірації (Comfort Trade)</label>
+        <div id="timeframeGroup" class="grid grid-cols-5 gap-1.5">
+          <button data-tf="1 хв" class="tf-btn active py-2 rounded-xl text-xs font-bold border transition">1 хв</button>
+          <button data-tf="2 хв" class="tf-btn py-2 rounded-xl text-xs font-bold border transition">2 хв</button>
+          <button data-tf="3 хв" class="tf-btn py-2 rounded-xl text-xs font-bold border transition">3 хв</button>
+          <button data-tf="5 хв" class="tf-btn py-2 rounded-xl text-xs font-bold border transition">5 хв</button>
+          <button data-tf="15 хв" class="tf-btn py-2 rounded-xl text-xs font-bold border transition">15 хв</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Блок 3: Живий аналіз ринку та Волатильність -->
+    <section class="glass-card p-4 rounded-2xl space-y-3.5">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Волатильність ринку</span>
+        <span id="volatilityStatus" class="text-xs font-bold text-amber-400">Оптимальна (64%)</span>
+      </div>
+
+      <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden p-0.5 border border-white/5">
+        <div id="volatilityBar" class="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-700" style="width: 64%"></div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 pt-1">
+        <div class="bg-slate-950/50 border border-white/5 rounded-xl p-2.5 text-center">
+          <div class="text-[10px] text-slate-400 uppercase font-semibold">RSI (14)</div>
+          <div id="rsiValue" class="text-sm font-extrabold text-cyan-300 mt-0.5">58.4</div>
+        </div>
+        <div class="bg-slate-950/50 border border-white/5 rounded-xl p-2.5 text-center">
+          <div class="text-[10px] text-slate-400 uppercase font-semibold">EMA-20</div>
+          <div id="emaValue" class="text-sm font-extrabold text-emerald-400 mt-0.5">Висхідний</div>
+        </div>
+        <div class="bg-slate-950/50 border border-white/5 rounded-xl p-2.5 text-center">
+          <div class="text-[10px] text-slate-400 uppercase font-semibold">Сила тренду</div>
+          <div id="trendPowerValue" class="text-sm font-extrabold text-amber-300 mt-0.5">Висока</div>
+        </div>
+      </div>
+
+      <div class="space-y-1">
+        <div class="flex justify-between text-[11px] font-semibold">
+          <span class="text-emerald-400">Покупці: <span id="bullPower">62%</span></span>
+          <span class="text-rose-400">Продавці: <span id="bearPower">38%</span></span>
+        </div>
+        <div class="w-full h-1.5 bg-rose-500/80 rounded-full overflow-hidden flex">
+          <div id="bullBar" class="bg-emerald-400 h-full transition-all duration-700" style="width: 62%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Головна кнопка запуску аналізу -->
+    <button id="analyzeBtn" class="w-full py-4 rounded-2xl font-extrabold text-sm uppercase tracking-wider text-slate-950 bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 shadow-lg shadow-emerald-500/25 active:scale-[0.98] transition flex items-center justify-center gap-2">
+      <svg id="analyzeIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+      </svg>
+      <span id="analyzeBtnText">Аналізувати ринок Comfort Trade</span>
+    </button>
+
+    <!-- Картка результату сигналу -->
+    <section id="signalCard" class="hidden glass-card p-5 rounded-2xl border-2 transition-all duration-500">
+      <div class="flex items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2">
+            <span id="sigAsset" class="text-base font-extrabold text-white">EUR/USD OTC</span>
+            <span id="sigTime" class="text-xs font-bold px-2 py-0.5 rounded-md bg-white/10 text-cyan-300">1 хв</span>
+          </div>
+          <p class="text-xs text-slate-400">Рекомендований напрямок угоди:</p>
+          <div id="sigDirection" class="text-2xl font-black tracking-wide pt-1">
+            КУПИТИ / ВГОРУ 🟢
+          </div>
+        </div>
+
+        <div class="relative w-20 h-20 flex-shrink-0 flex items-center justify-center">
+          <svg class="w-20 h-20 -rotate-90" viewBox="0 0 36 36">
+            <path class="text-slate-800" stroke-width="3.2" stroke="currentColor" fill="none"
+              d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+            <path id="probCircle" class="text-emerald-400 transition-all duration-1000 ease-out" stroke-dasharray="86, 100" stroke-width="3.2" stroke-linecap="round" stroke="currentColor" fill="none"
+              d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+          </svg>
